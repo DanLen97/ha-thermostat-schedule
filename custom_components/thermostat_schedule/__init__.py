@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 from homeassistant.helpers import config_validation as cv
 
 from .adapters import MODELS
-from .const import CARD_URL, DOMAIN, CONF_MODEL, DEFAULT_MODEL
+from .const import CARD_URL, DOMAIN, CONF_MODEL, DEFAULT_MODEL, CONF_BASE_TOPIC, CONF_IEEE_ADDRESS, CONF_FRIENDLY_NAME
+from .identity import DeviceIdentity, bases_overlap, valid_topic_path
 from .services import async_setup_services
+from .migration import async_migrate_entry
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -32,6 +34,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     model = entry.data.get(CONF_MODEL, DEFAULT_MODEL)
     if not isinstance(model, str) or model not in MODELS:
         raise ConfigEntryError("Unsupported Zigbee2MQTT thermostat model")
+    try:
+        identity = DeviceIdentity(entry.data[CONF_BASE_TOPIC], entry.data[CONF_IEEE_ADDRESS])
+        if not valid_topic_path(entry.data[CONF_FRIENDLY_NAME]):
+            raise ValueError("Invalid friendly name")
+    except (KeyError, ValueError) as exc:
+        raise ConfigEntryError("Invalid Zigbee2MQTT thermostat identity") from exc
+    if any(other.entry_id != entry.entry_id and identity.matches(
+            other.data.get(CONF_BASE_TOPIC), other.data.get(CONF_IEEE_ADDRESS))
+           for other in hass.config_entries.async_entries(DOMAIN)):
+        raise ConfigEntryError("Duplicate Zigbee2MQTT thermostat identity")
+    if any(other.entry_id != entry.entry_id and bases_overlap(identity.base_topic, other.data.get(CONF_BASE_TOPIC))
+           for other in hass.config_entries.async_entries(DOMAIN)):
+        raise ConfigEntryError("Overlapping Zigbee2MQTT base topics are ambiguous")
     if not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady("Home Assistant MQTT client is unavailable")
     await hass.config_entries.async_forward_entry_setups(entry, ["sensor"])

@@ -11,6 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_mqtt_message
 
 from custom_components.thermostat_schedule.const import DOMAIN
+from custom_components.thermostat_schedule.identity import DeviceIdentity
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -98,8 +99,8 @@ async def test_both_models_coexist_report_and_save_independently(hass, mqtt_mock
     sonoff = hass.states.get(sonoff_entity)
     assert silver.attributes["model"] == "Lidl Silvercrest 368308_2010"
     device_registry = dr.async_get(hass)
-    silver_device = device_registry.async_get_device(identifiers={(DOMAIN, SILVERCREST_IEEE)})
-    sonoff_device = device_registry.async_get_device(identifiers={(DOMAIN, SONOFF_IEEE)})
+    silver_device = device_registry.async_get_device(identifiers={(DOMAIN, DeviceIdentity(BASE, SILVERCREST_IEEE).key)})
+    sonoff_device = device_registry.async_get_device(identifiers={(DOMAIN, DeviceIdentity(BASE, SONOFF_IEEE).key)})
     assert (silver_device.manufacturer, silver_device.model) == ("Lidl", "368308_2010")
     assert (sonoff_device.manufacturer, sonoff_device.model) == ("SONOFF", "TRVZB")
     assert silver.attributes["thermostat_schedule"] is True

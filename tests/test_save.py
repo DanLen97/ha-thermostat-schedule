@@ -272,13 +272,20 @@ async def test_report_during_publish_needs_successful_publish(hass, mqtt_mock, s
     assert state.attributes["week_schedule"]["monday"] == TARGET
 
 @pytest.mark.asyncio
-async def test_initial_retained_report_with_verified_identity_is_eligible(hass, mqtt_mock,
+async def test_initial_retained_report_is_visible_but_waits_for_nonretained_day(hass, mqtt_mock,
                                                                          schedule_sensor, hass_admin_user):
     async_fire_mqtt_message(hass, TOPIC,
         '{"weekly_schedule_friday":"00:00/17","weekly_schedule_wednesday":"00:00/17"}', retain=True)
     await hass.async_block_till_done()
     state = hass.states.get(schedule_sensor)
     assert state.attributes["schedule_freshness"]["friday"] == "cached"
-    assert state.attributes["write_eligible_days"] == ["monday", "wednesday", "friday"]
+    assert state.attributes["write_eligible_days"] == ["monday"]
+    assert state.attributes["week_schedule"]["friday"] == BASELINE
+    with pytest.raises(HomeAssistantError):
+        await save(hass, schedule_sensor, hass_admin_user, day="friday")
+    mqtt_mock.async_publish.assert_not_called()
+    async_fire_mqtt_message(hass, TOPIC, '{"weekly_schedule_friday":"00:00/17","weekly_schedule_wednesday":"00:00/17"}')
+    await hass.async_block_till_done()
+    assert hass.states.get(schedule_sensor).attributes["write_eligible_days"] == ["monday", "wednesday", "friday"]
     await save(hass, schedule_sensor, hass_admin_user, day="friday")
     mqtt_mock.async_publish.assert_called_once()
