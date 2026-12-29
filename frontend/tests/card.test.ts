@@ -110,6 +110,161 @@ describe("native schedule card", () => {
     return {card,callService,report,choose,set,field,save,status,discard};
   }
 
+  function pointer(target: Element, type: string, x: number, y: number) {
+    const event = new MouseEvent(type,{bubbles:true,composed:true,cancelable:true,clientX:x,clientY:y,button:0});
+    Object.defineProperty(event,"pointerId",{value:1});
+    Object.defineProperty(event,"isPrimary",{value:true});
+    target.dispatchEvent(event);
+  }
+  async function drag(c: Awaited<ReturnType<typeof editable>>, selector: string, dx: number, dy: number, cancel=false) {
+    const graph=root(c.card).querySelector<SVGSVGElement>("svg")!;
+    graph.getBoundingClientRect=()=>({x:0,y:0,left:0,right:400,top:0,bottom:139,width:400,height:139,toJSON:()=>({})});
+    const handle=root(c.card).querySelector(selector)!;
+    expect(handle).not.toBeNull();
+    pointer(handle,"pointerdown",100,50);
+    await c.card.updateComplete;
+    pointer(graph,"pointermove",100+dx,50+dy);
+    await c.card.updateComplete;
+    pointer(graph,cancel?"pointercancel":"pointerup",100+dx,50+dy);
+    await c.card.updateComplete;
+  }
+
+  it("drags boundary and setpoint independently, snaps/clamps, and only saves the resulting draft explicitly", async () => {
+    const c=await editable();
+    expect(root(c.card).querySelectorAll(".boundary-handle")).toHaveLength(1);
+    expect(root(c.card).querySelectorAll(".temperature-handle")).toHaveLength(2);
+    await drag(c,'.boundary-handle[data-index="1"]',20,0);
+    expect(c.field("time").value).toBe("08:45");
+    expect(c.field("number").value).toBe("22.5");
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("08:45");
+    await drag(c,'.temperature-handle[data-index="1"]',0,-1000);
+    expect(c.field("number").value).toBe("35");
+    expect(c.field("time").value).toBe("08:45");
+    await drag(c,'.boundary-handle[data-index="1"]',-1000,0);
+    expect(c.field("time").value).toBe("00:15");
+    expect(c.callService).not.toHaveBeenCalled();
+    c.save().click();
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(1);
+    expect(c.callService.mock.calls[0][2].segments).toEqual([{start_minute:0,temperature:18},{start_minute:15,temperature:35}]);
+    expect(root(c.card).querySelector(".temperature-handle")).toBeNull();
+  });
+
+  it("adds/deletes selected intervals, indicates count, and prevents deleting the final interval or exceeding max",async()=>{
+    const c=await editable({tuesday:[{start_minute:0,temperature:20}]});
+    const button=(selector:string)=>root(c.card).querySelector<HTMLButtonElement>(selector)!;
+    expect(button(".remove-interval").disabled).toBe(true);
+    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("1 / 6");
+    button(".add-interval").click();
+    await c.card.updateComplete;
+    expect(c.field("time").value).toBe("12:00");
+    expect(c.field("number").value).toBe("20");
+    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("2 / 6");
+    await c.set("number","22.5");
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("22.5");
+    for(let i=0;i<4;i++){button(".add-interval").click();await c.card.updateComplete;}
+    expect(button(".add-interval").disabled).toBe(true);
+    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("6 / 6");
+    await c.choose(0);
+    button(".remove-interval").click();
+    await c.card.updateComplete;
+    expect(c.field("time").value).toBe("00:00");
+    expect(c.field("number").value).toBe("22.5");
+    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("5 / 6");
+    expect(c.callService).not.toHaveBeenCalled();
+    await c.discard();
+    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("1 / 6");
+  });
+
+  it("returning a dragged boundary to its starting point restores the original coordinate",async()=>{
+    const c=await editable({tuesday:[{start_minute:0,temperature:18},{start_minute:427,temperature:22.5}]});
+    const graph=root(c.card).querySelector<SVGSVGElement>("svg")!;
+    graph.getBoundingClientRect=()=>({x:0,y:0,left:0,right:400,top:0,bottom:139,width:400,height:139,toJSON:()=>({})});
+    const handle=root(c.card).querySelector('.boundary-handle[data-index="1"]')!;
+    pointer(handle,"pointerdown",100,50);
+    await c.card.updateComplete;
+    pointer(graph,"pointermove",120,50);
+    await c.card.updateComplete;
+    expect(c.field("time").value).not.toBe("07:07");
+    expect(c.save().disabled).toBe(true);
+    pointer(graph,"pointermove",100,50);
+    await c.card.updateComplete;
+    pointer(graph,"pointerup",100,50);
+    await c.card.updateComplete;
+    expect(c.field("time").value).toBe("07:07");
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("cancels a gesture when HA removes the active graph, restoring the prior draft",async()=>{
+    const c=await editable();
+    await c.choose(1);
+    await c.set("number","23");
+    const graph=root(c.card).querySelector<SVGSVGElement>("svg")!;
+    graph.getBoundingClientRect=()=>({x:0,y:0,left:0,right:400,top:0,bottom:139,width:400,height:139,toJSON:()=>({})});
+    pointer(root(c.card).querySelector('.boundary-handle[data-index="1"]')!,"pointerdown",100,50);
+    await c.card.updateComplete;
+    pointer(graph,"pointermove",120,50);
+    await c.card.updateComplete;
+    expect(c.field("time").value).toBe("08:45");
+    expect(c.save().disabled).toBe(true);
+    await c.report({monday,tuesday},null,"unavailable");
+    expect(root(c.card).querySelector("svg")).toBeNull();
+    await c.report();
+    expect(c.field("time").value).toBe("07:30");
+    expect(c.field("number").value).toBe("23");
+    expect(c.field("time").disabled).toBe(false);
+    expect(c.save().disabled).toBe(false);
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("cleans up an interrupted gesture on card disconnect",async()=>{
+    const c=await editable();
+    await c.choose(1);
+    await c.set("number","23");
+    const graph=root(c.card).querySelector<SVGSVGElement>("svg")!;
+    graph.getBoundingClientRect=()=>({x:0,y:0,left:0,right:400,top:0,bottom:139,width:400,height:139,toJSON:()=>({})});
+    pointer(root(c.card).querySelector('.boundary-handle[data-index="1"]')!,"pointerdown",100,50);
+    await c.card.updateComplete;
+    pointer(graph,"pointermove",120,50);
+    await c.card.updateComplete;
+    c.card.remove();
+    document.body.append(c.card);
+    await c.card.updateComplete;
+    expect(c.field("time").value).toBe("07:30");
+    expect(c.field("number").value).toBe("23");
+    expect(c.save().disabled).toBe(false);
+  });
+
+  it("keeps the chart axis stable throughout a temperature gesture, then fits the new temperature on release",async()=>{
+    const c=await editable();
+    const graph=root(c.card).querySelector<SVGSVGElement>("svg")!;
+    graph.getBoundingClientRect=()=>({x:0,y:0,left:0,right:400,top:0,bottom:139,width:400,height:139,toJSON:()=>({})});
+    const axis=()=>[...graph.querySelectorAll("g>line.grid")].slice(0,3).map(line=>line.nextElementSibling?.textContent);
+    const original=axis();
+    pointer(root(c.card).querySelector('.temperature-handle[data-index="1"]')!,"pointerdown",100,50);
+    await c.card.updateComplete;
+    pointer(graph,"pointermove",100,-1000);
+    await c.card.updateComplete;
+    expect(c.field("number").value).toBe("35");
+    expect(axis()).toEqual(original);
+    const handle=root(c.card).querySelector('.temperature-handle[data-index="1"] .handle-dot')!;
+    expect(Number(handle.getAttribute("cy"))).toBeGreaterThanOrEqual(10);
+    pointer(graph,"pointerup",100,-1000);
+    await c.card.updateComplete;
+    expect(axis()).not.toEqual(original);
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("cancels a pointer gesture without changing the prior draft",async()=>{
+    const c=await editable();
+    await c.choose(1);
+    await c.set("number","23");
+    await drag(c,'.boundary-handle[data-index="1"]',20,0,true);
+    expect(c.field("time").value).toBe("07:30");
+    expect(c.field("number").value).toBe("23");
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
   it("preserves off-grid data and prevents invalid, unchanged and unordered day saves", async () => {
     const offGrid = [{start_minute:0,temperature:18.1},{start_minute:427,temperature:22.5}];
     const c = await editable({tuesday:offGrid});
