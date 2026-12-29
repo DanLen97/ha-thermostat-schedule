@@ -24,7 +24,7 @@ async function mount(schedule: Record<string, unknown>, state = "ready", timezon
 function root(card: ThermostatScheduleCard) { return card.shadowRoot!; }
 function dayButtons(card: ThermostatScheduleCard) { return [...root(card).querySelectorAll<HTMLButtonElement>(".day-chip")]; }
 
-describe("read-only native schedule card", () => {
+describe("native schedule card", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-05T23:30:00Z")); // Mon UTC, Tue Vienna
@@ -43,8 +43,230 @@ describe("read-only native schedule card", () => {
     expect(root(card).querySelector(".interval-list")?.textContent).toContain("22.5");
     expect(root(card).querySelector(".interval-list")?.textContent).toContain("07:30");
     expect(root(card).querySelectorAll("input")).toHaveLength(0);
-    expect(root(card).textContent).not.toContain("Save");
+    expect(root(card).querySelector<HTMLButtonElement>(".save")?.disabled).toBe(true);
     expect(root(card).querySelectorAll("select")).toHaveLength(0);
+  });
+
+  it("edits a selected interval locally, then saves exactly one normalized day", async () => {
+    const card = await mount({ monday, tuesday });
+    const callService = vi.fn(async () => {});
+    card.hass = { ...hass({ monday, tuesday }), callService };
+    await card.updateComplete;
+    const save = () => root(card).querySelector<HTMLButtonElement>(".save")!;
+    expect(save().disabled).toBe(true);
+    root(card).querySelectorAll<HTMLButtonElement>(".interval-edit")[1].click();
+    await card.updateComplete;
+    const time = root(card).querySelector<HTMLInputElement>("input[type=time]")!;
+    const temp = root(card).querySelector<HTMLInputElement>("input[type=number]")!;
+    expect(time.value).toBe("07:30");
+    expect(temp.value).toBe("22.5");
+    time.value = "07:45";
+    time.dispatchEvent(new Event("input"));
+    temp.value = "23";
+    temp.dispatchEvent(new Event("input"));
+    await card.updateComplete;
+    expect(callService).not.toHaveBeenCalled();
+    expect(tuesday[1]).toEqual({start_minute:450, temperature:22.5});
+    expect(root(card).querySelector(".interval-list")?.textContent).toContain("07:45");
+    expect(save().disabled).toBe(false);
+    save().click();
+    await card.updateComplete;
+    expect(callService).toHaveBeenCalledTimes(1);
+    expect(callService).toHaveBeenCalledWith("thermostat_schedule", "save_day", {
+      entity_id: entity, day: "tuesday", expected: tuesday,
+      segments: [{start_minute:0, temperature:18}, {start_minute:465,temperature:23}],
+      request_id: expect.any(String)
+    });
+    expect(save().disabled).toBe(true);
+    expect(root(card).querySelector(".save-status")?.textContent).toContain("Waiting");
+  });
+  async function editable(schedule: Record<string, unknown> = { monday, tuesday }) {
+    const card = await mount(schedule);
+    const callService = vi.fn(async (_domain: string, _service: string, _data: Record<string, unknown>) => {});
+    const report = async (next = schedule, operation: unknown = null, status = "ready") => {
+      const current = hass(next,status);
+      card.hass = {...current,callService, states:{[entity]:{...current.states[entity],attributes:{...current.states[entity].attributes,save_operation:operation}}}};
+      await card.updateComplete;
+      await card.updateComplete;
+    };
+    await report();
+    const choose = async (index: number) => {
+      root(card).querySelectorAll<HTMLButtonElement>(".interval-edit")[index].click();
+      await card.updateComplete;
+    };
+    const field = (type:string) => root(card).querySelector<HTMLInputElement>("input[type="+type+"]")!;
+    const set = async (type:string,value:string) => {
+      const input = field(type);
+      input.value = value;
+      input.dispatchEvent(new Event("input"));
+      await card.updateComplete;
+    };
+    const save = () => root(card).querySelector<HTMLButtonElement>(".save")!;
+    const status = () => root(card).querySelector(".save-status")?.textContent ?? "";
+    const discard = async () => {
+      root(card).querySelector<HTMLButtonElement>(".discard")!.click();
+      await card.updateComplete;
+    };
+    return {card,callService,report,choose,set,field,save,status,discard};
+  }
+
+  it("preserves off-grid data and prevents invalid, unchanged and unordered day saves", async () => {
+    const offGrid = [{start_minute:0,temperature:18.1},{start_minute:427,temperature:22.5}];
+    const c = await editable({tuesday:offGrid});
+    await c.choose(0);
+    expect(c.field("time").disabled).toBe(true);
+    expect(c.field("number").value).toBe("18.1");
+    expect(c.save().disabled).toBe(true);
+    await c.set("number","18.5");
+    expect(c.save().disabled).toBe(true); // second interval is still off-grid
+    await c.choose(1);
+    expect(c.field("time").value).toBe("07:07");
+    await c.set("time","00:00");
+    expect(c.save().disabled).toBe(true);
+    await c.set("time","07:15");
+    await c.set("number","35.5");
+    expect(c.save().disabled).toBe(true);
+    await c.set("number","22.3");
+    expect(c.save().disabled).toBe(true);
+    await c.set("number","22.5");
+    expect(c.save().disabled).toBe(false);
+    await c.discard();
+    expect(c.callService).not.toHaveBeenCalled();
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("07:07");
+    expect(c.save().disabled).toBe(true);
+  });
+
+  it("waits for the matching request report and shows evidence, never transport acceptance", async () => {
+    const c = await editable();
+    // Graph is editable through its interval hit targets.
+    root(c.card).querySelectorAll(".editable-segment")[1].dispatchEvent(new MouseEvent("click",{bubbles:true}));
+    await c.card.updateComplete;
+    await c.set("number","24");
+    c.save().click();
+    c.save().click();
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(1);
+    const request_id = c.callService.mock.calls[0][2].request_id;
+    const updated = [{start_minute:0,temperature:18},{start_minute:450,temperature:24}];
+    await c.report({monday,tuesday:updated},{request_id:"other",day:"tuesday",status:"confirmed"});
+    expect(c.status()).toContain("Waiting");
+    await c.report({monday,tuesday:updated},{request_id,day:"tuesday",status:"confirmed",evidence:"mqtt_report"});
+    expect(c.status()).toContain("Matching report confirmed");
+    expect(root(c.card).querySelector(".save-status")?.getAttribute("title")).toContain("does not independently prove physical application");
+    expect(root(c.card).querySelector(".discard")).toBeNull();
+    expect(c.save().disabled).toBe(true);
+  });
+
+  it("accepts a matching report after equal temperatures merge adjacent intervals", async () => {
+    const initial = [{start_minute:0,temperature:17},{start_minute:360,temperature:21}];
+    const c = await editable({tuesday:initial});
+    await c.choose(1);
+    await c.set("number","17");
+    expect(c.save().disabled).toBe(false);
+    c.save().click();
+    await c.card.updateComplete;
+    const request_id = c.callService.mock.calls[0][2].request_id;
+    await c.report({tuesday:[{start_minute:0,temperature:17}]},{request_id,day:"tuesday",status:"confirmed",evidence:"mqtt_report"});
+    expect(c.status()).toContain("Matching report confirmed");
+    expect(root(c.card).querySelector(".discard")).toBeNull();
+    expect(c.save().disabled).toBe(true);
+  });
+
+  it("does not save a changed boundary between equal-temperature intervals", async () => {
+    const sameTemp = [{start_minute:0,temperature:17},{start_minute:360,temperature:17}];
+    const c = await editable({tuesday:sameTemp});
+    await c.choose(1);
+    await c.set("time","08:00");
+    expect(c.save().disabled).toBe(true);
+    c.save().click();
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("preserves failed edits through an error, offline state, and weekday navigation", async () => {
+    const c = await editable();
+    await c.choose(1);
+    await c.set("number","24");
+    c.save().click();
+    await c.card.updateComplete;
+    const request_id = c.callService.mock.calls[0][2].request_id;
+    await c.report({monday,tuesday},{request_id,day:"tuesday",status:"error",error:"Timed out"});
+    expect(c.status()).toContain("Error");
+    expect(root(c.card).textContent).toContain("Timed out");
+    expect(c.field("number").value).toBe("24");
+    expect(c.save().disabled).toBe(false);
+    await c.report({monday,tuesday},null,"unavailable");
+    expect(c.save().disabled).toBe(true);
+    expect(root(c.card).querySelector("svg")).toBeNull();
+    await c.report();
+    dayButtons(c.card)[0].click();
+    await c.card.updateComplete;
+    expect(c.save().disabled).toBe(true);
+    expect(root(c.card).textContent).toContain("Draft for Tuesday");
+    dayButtons(c.card)[1].click();
+    await c.card.updateComplete;
+    expect(c.field("number").value).toBe("24");
+    c.save().click();
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(2);
+    expect(c.callService.mock.calls[1][2].request_id).not.toBe(request_id);
+  });
+
+  it("keeps a local draft but blocks saving until fresh-day eligibility returns", async () => {
+    const c = await editable();
+    await c.choose(1);
+    await c.set("number","24");
+    const eligibility = async (days:string[]) => {
+      const current = c.card.hass!;
+      c.card.hass = {...current, states:{[entity]:{...current.states[entity],attributes:{...current.states[entity].attributes,write_eligible_days:days}}}};
+      await c.card.updateComplete;
+    };
+    await eligibility(["monday"]);
+    expect(c.save().disabled).toBe(true);
+    expect(root(c.card).textContent).toContain("Waiting for fresh schedule");
+    expect(c.field("number").value).toBe("24");
+    c.save().click();
+    expect(c.callService).not.toHaveBeenCalled();
+    await eligibility(["monday","tuesday"]);
+    expect(c.save().disabled).toBe(false);
+    c.save().click();
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks writing if a new report conflicts with the original draft baseline", async () => {
+    const c = await editable();
+    await c.choose(1);
+    await c.set("number","25");
+    await c.report({monday,tuesday:[{start_minute:0,temperature:19},{start_minute:450,temperature:23}]});
+    expect(root(c.card).textContent).toContain("Reported schedule changed");
+    expect(c.field("number").value).toBe("25");
+    expect(c.save().disabled).toBe(true);
+    await c.discard();
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("23");
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("recovers a draft when there is no confirmation or when the service rejects", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-05T23:30:00Z"));
+    const c = await editable();
+    await c.choose(1);
+    await c.set("number","24");
+    c.save().click();
+    await c.card.updateComplete;
+    await vi.advanceTimersByTimeAsync(45001);
+    await c.card.updateComplete;
+    expect(c.status()).toContain("Error");
+    expect(root(c.card).textContent).toContain("No confirmation received");
+    expect(c.field("number").value).toBe("24");
+    expect(c.save().disabled).toBe(false);
+    c.callService.mockRejectedValueOnce(new Error("Service unavailable"));
+    c.save().click();
+    await c.card.updateComplete;
+    await c.card.updateComplete;
+    expect(root(c.card).textContent).toContain("Service unavailable");
+    expect(c.field("number").value).toBe("24");
   });
 
   it("uses whole-day chips for navigation and preserves choice when HA reports updated state", async () => {

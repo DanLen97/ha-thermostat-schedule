@@ -1,9 +1,14 @@
-"""Read-only native thermostat schedule integration."""
+"""Native thermostat schedule integration."""
 from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .const import CARD_URL
+from homeassistant.helpers import config_validation as cv
+
+from .const import CARD_URL, DOMAIN
+from .services import async_setup_services
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -12,6 +17,7 @@ if TYPE_CHECKING:
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register bundled static resource once, not once per device."""
+    async_setup_services(hass)
     from homeassistant.components.http import StaticPathConfig
     path = Path(__file__).parent / "frontend" / "thermostat-schedule-card.js"
     if path.is_file():

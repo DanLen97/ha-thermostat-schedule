@@ -1,0 +1,44 @@
+save_day:
+  name: Save native daily schedule
+  description: Requests a changed native daily schedule; check the schedule sensor's operation status for a matching MQTT report.
+  fields:
+    entity_id:
+      name: Schedule sensor
+      description: Exact entity ID of the configured native schedule sensor.
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: thermostat_schedule
+              domain: sensor
+    day:
+      name: Weekday
+      required: true
+      selector:
+        select:
+          options:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+            - sunday
+    segments:
+      name: New day plan
+      description: Ordered list of segment objects with start_minute and temperature.
+      required: true
+      selector:
+        object:
+    expected:
+      name: Expected existing day plan
+      description: Last observed normalized plan used to detect conflicting edits.
+      required: true
+      selector:
+        object:
+    request_id:
+      name: Request ID
+      description: Unique client-generated ID for this attempt.
+      required: true
+      selector:
+        text:

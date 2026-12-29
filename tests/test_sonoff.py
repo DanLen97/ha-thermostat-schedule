@@ -33,16 +33,16 @@ class TestSonoff(unittest.TestCase):
         ])
 
     def test_invalid_transitions(self):
-        for day in ("", "00:00/20 00:00/22", "00:00/36", "00:00/20.1",
+        for day in ("", "00:00/20 00:00/22", "00:00/36", "00:00/20.123",
                     "00:00/nan", "00:00/20 24:00/19", "00:00/20 05:00/18 04:00/19",
                     "00:00/20 01:00/21 02:00/20 03:00/21 04:00/20 05:00/21 06:00/20"):
             with self.subTest(day=day):
                 self.assertIsNone(self.adapter.decode_day(day))
 
     def test_off_grid_and_equivalent_segments_not_rounded(self):
-        self.assertEqual(self.adapter.decode_day("00:00/19 01:13/19 02:31/20"), [
+        self.assertEqual(self.adapter.decode_day("00:00/19 01:13/19 02:31/20.13"), [
             {"start_minute": 0, "temperature": 19},
-            {"start_minute": 151, "temperature": 20},
+            {"start_minute": 151, "temperature": 20.13},
         ])
 
     def test_capabilities(self):
