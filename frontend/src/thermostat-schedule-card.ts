@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing, svg } from "lit";
 import { moveBoundary, setTemperature, insertSegment, deleteSegment } from "./segment-editing";
+import { ThermostatScheduleCardEditor, candidateScheduleEntities, displayOptions, type CardConfig } from "./card-editor";
 import { toggleDay, selectGroup, equivalentPlan, replacePlans, saveChangedDays, type DayGroup, type Drafts, type DayDraft, type DaySaveResult } from "./multi-day";
 
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
@@ -7,7 +8,6 @@ type Day = typeof DAYS[number];
 type Attributes = Record<string, unknown>;
 interface EntityState { state: string; attributes: Attributes }
 interface HomeAssistant { language?: string; config?: { time_zone?: string }; states: Record<string, EntityState>; callService?(domain: string, service: string, data: Record<string, unknown>): Promise<unknown> }
-interface CardConfig { entity: string; type?: string }
 interface Segment { start_minute: number; temperature: number }
 interface Capabilities { min_temperature: number; max_temperature: number; max_segments: number; temperature_step?: number; time_step?: number }
 interface DraftField { time: string; temperature: string }
@@ -99,11 +99,15 @@ function label(day: Day, locale: string, weekday: "short" | "long") {
 function minuteLabel(minute: number) {
   return String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2,"0");
 }
-function candidateEntities(hass?: HomeAssistant): string[] {
-  return Object.entries(hass?.states ?? {}).filter(([id, state]) => id.startsWith("sensor.")
-      && capabilities(state.attributes.capabilities)
-      && (state.attributes.thermostat_schedule === true || Object.hasOwn(state.attributes,"week_schedule") || state.attributes.model === "SONOFF TRVZB"))
-    .map(([id]) => id).sort();
+// The same temperature bands are used in both the editor and optional previews/legend.
+const TEMPERATURE_BANDS = [
+  {max:18,color:"#68a9d8",de:"Absenkung",en:"Setback",range:"<18°C"},
+  {max:20,color:"#86bcb0",de:"Mittel",en:"Moderate",range:"18–<20°C"},
+  {max:22,color:"#e7b45a",de:"Komfort",en:"Comfort",range:"20–<22°C"},
+  {max:Infinity,color:"#e78a53",de:"Warm",en:"Warm",range:"≥22°C"}
+] as const;
+function temperatureColor(temp: number) {
+  return TEMPERATURE_BANDS.find(band=>temp < band.max)?.color ?? TEMPERATURE_BANDS[TEMPERATURE_BANDS.length-1].color;
 }
 
 export class ThermostatScheduleCard extends LitElement {
@@ -156,6 +160,8 @@ export class ThermostatScheduleCard extends LitElement {
     this.watchdog = undefined;
   }
   protected willUpdate() {
+    // Resolve the initial day once per configured card, not on subsequent HA updates.
+    if (!this._selectedDay && this.hass) this._selectedDay = currentDay(this.hass);
     if (this.drag) {
       const reported = this.report(this.drag.day);
       const limits = capabilities(this.state?.attributes.capabilities);
@@ -403,7 +409,7 @@ export class ThermostatScheduleCard extends LitElement {
 
   static getConfigElement() { return document.createElement("thermostat-schedule-card-editor"); }
   static getStubConfig(hass?: HomeAssistant, _entities?: string[], _fallback?: string[]): CardConfig {
-    return {entity:candidateEntities(hass)[0] ?? ""};
+    return {entity:candidateScheduleEntities(hass)[0] ?? ""};
   }
   setConfig(config: CardConfig) {
     if (!config || typeof config.entity !== "string" || !config.entity.startsWith("sensor.") || config.entity.length === 7)
@@ -427,6 +433,7 @@ export class ThermostatScheduleCard extends LitElement {
 
   protected render() {
     const locale = this.hass?.language || "en";
+    const options = displayOptions(this._config);
     const german = locale.startsWith("de");
     const chosen = this.chosen;
     const state = this.state;
@@ -462,6 +469,22 @@ export class ThermostatScheduleCard extends LitElement {
     const checkedTargets = [...this.checked].filter(day=>day!==chosen);
     const dialog = this._copyDialog, preview = this.copyPreview(), copyStale = this.copyStale();
     const dayNames = (list: readonly Day[]) => list.map(day=>label(day,locale,"long")).join(", ");
+    const previewPlans = Object.fromEntries(DAYS.map(day => {
+      const known = days[day], draft = this._drafts[day];
+      return [day, known ? (draft && readPlan(draftPlan(draft),limits) || known) : undefined];
+    })) as Record<Day,Segment[]|undefined>;
+    const allPreviewTemps = Object.values(previewPlans).flatMap(plan=>plan?.map(segment=>segment.temperature) ?? []);
+    const previewLow = allPreviewTemps.length ? Math.floor(Math.min(...allPreviewTemps))-1 : 0;
+    const previewHigh = allPreviewTemps.length ? Math.ceil(Math.max(...allPreviewTemps))+1 : 1;
+    const quickGroups: {group:DayGroup;de:string;en:string}[] = [
+      {group:"weekdays",de:"Mo–Fr",en:"Mon–Fri"},
+      {group:"weekend",de:"Sa–So",en:"Sat–Sun"},
+      {group:"all",de:"Alle",en:"All"}
+    ];
+    const groupSelected = (group:DayGroup) => {
+      const set = selectGroup(group);
+      return set.size === this.checked.size && [...set].every(day=>this.checked.has(day));
+    };
     const dayStatus = (day: Day) => {
       const draft = this._drafts[day];
       if (draft?.phase === "pending") return "pending";
@@ -471,17 +494,30 @@ export class ThermostatScheduleCard extends LitElement {
       return "";
     };
     return html`<ha-card>
-      <div class="days" role="group" aria-label=${german ? "Wochentag auswählen" : "Choose weekday"}>
+      ${options.show_title || options.show_model ? html`<header class="card-heading">
+        ${options.show_title ? html`<h2 class="card-title">${state?.attributes.friendly_name ?? this._config?.entity ?? text("Zeitplan","Schedule")}</h2>` : nothing}
+        ${options.show_model ? html`<div class="device-model">${typeof state?.attributes.model === "string" ? state.attributes.model : text("Gerätemodell unbekannt","Unknown device model")}</div>` : nothing}
+      </header>` : nothing}
+      ${options.show_quick_selection ? html`<div class="quick-selection" role="group" aria-label=${text("Schnellauswahl","Quick selection")}>
+        ${quickGroups.map(({group,de,en})=>html`<button type="button" data-group=${group} aria-pressed=${String(groupSelected(group))} ?disabled=${busy || !!this.drag || !!dialog} @click=${()=>this.selectCheckedGroup(group)}>${german ? de : en}</button>`)}
+      </div>` : nothing}
+      ${options.show_legend ? html`<div class="legend" aria-label=${text("Temperaturlegende","Temperature legend")}>
+        ${TEMPERATURE_BANDS.map(band=>html`<span title=${band.range}><i aria-hidden="true" style=${"background:"+band.color}></i>${german ? band.de : band.en}</span>`)}
+      </div>` : nothing}
+      <div class=${options.show_day_preview ? "days has-previews" : "days"} role="group" aria-label=${german ? "Wochentag auswählen" : "Choose weekday"}>
         ${DAYS.map(day => {
           const status = dayStatus(day);
           const badge = status === "pending" ? "…" : status === "confirmed" ? "✓" : status === "error" ? "!" : status === "draft" ? "•" : "";
           return html`<div class="day-tile" @click=${()=>this.chooseDay(day)}>
             <button type="button" class="day-chip" data-day=${day} data-status=${status} aria-pressed=${String(day===chosen)}
               title=${label(day,locale,"long") + (status ? " · "+status : "")}>
-              ${label(day,locale,"short")}${badge ? html`<span class="day-badge" aria-hidden="true">${badge}</span>` : nothing}
+              ${label(day,locale,options.show_day_preview ? "long" : "short")}${badge ? html`<span class="day-badge" aria-hidden="true">${badge}</span>` : nothing}
             </button>
             <input class="day-check" type="checkbox" data-day=${day} aria-label=${text("Auswählen","Select")+" "+label(day,locale,"long")}
               .checked=${this.checked.has(day)} ?disabled=${busy || !!this.drag || !!dialog} @click=${(event:Event)=>{event.stopPropagation(); this.toggleChecked(day);}}>
+            ${options.show_day_preview ? html`<div class="day-preview" aria-hidden="true" title=${previewPlans[day] ? "" : text("Kein gemeldeter Zeitplan","No reported schedule")}>
+              ${previewPlans[day] ? this.miniPreview(previewPlans[day]!,previewLow,previewHigh) : html`<span class="preview-unknown">–</span>`}
+            </div>` : nothing}
           </div>`;
         })}
       </div>
@@ -521,13 +557,22 @@ export class ThermostatScheduleCard extends LitElement {
           <button type="button" class="copy-apply" ?disabled=${busy || !preview?.replacedDays.length || copyStale} @click=${()=>this.applyCopy()}>${text("Entwürfe übernehmen","Apply drafts")}</button></div>
       </section>` : nothing}
       ${reported || pendingDrafts.length ? html`<div class="actions">
-        <span class="save-status" role="status" title=${confirmed ? text("Passende MQTT-Zeitplanmeldung; die physische Übernahme lässt sich damit nicht unabhängig nachweisen.", "Matching MQTT schedule report; it does not independently prove physical application.") : ""}>
+        <span class="save-status" role="status" data-status=${this._batch ? "pending" : failed ? "error" : busy ? "pending" : changed.length ? "draft" : confirmed ? "confirmed" : "idle"} title=${confirmed ? text("Passende MQTT-Zeitplanmeldung; die physische Übernahme lässt sich damit nicht unabhängig nachweisen.", "Matching MQTT schedule report; it does not independently prove physical application.") : ""}>
           ${busy ? text("Warte auf Meldung","Waiting for report") : failed ? text("Fehler","Error") : changed.length ? text("Entwurf","Draft") : confirmed ? text("Meldung stimmt überein","Matching report confirmed") : text("Keine Änderungen","No changes")}
         </span>
         ${pendingDrafts.length ? html`<button type="button" class="discard" ?disabled=${busy || !!dialog} @click=${()=>this.discard()}>${text("Verwerfen","Discard")}</button>` : nothing}
         <button type="button" class="save" ?disabled=${!canSave} @click=${()=>this.save()}>${text("Speichern","Save")}</button>
       </div>` : nothing}
     </ha-card>`;
+  }
+
+  private miniPreview(plan: Segment[], low:number, high:number) {
+    const x=(minute:number)=>2+minute/1440*96, y=(temp:number)=>28-(temp-low)/(high-low)*26;
+    const path=plan.map((segment,index)=>(index===0 ? "M"+x(0)+" "+y(segment.temperature) : "V"+y(segment.temperature))+" H"+x(plan[index+1]?.start_minute ?? 1440)).join(" ");
+    return svg`<svg viewBox="0 0 100 30" class="mini-chart" focusable="false" xmlns="http://www.w3.org/2000/svg">
+      ${plan.map((segment,index)=>svg`<rect x=${x(segment.start_minute)} y=${y(segment.temperature)} width=${x(plan[index+1]?.start_minute ?? 1440)-x(segment.start_minute)} height=${28-y(segment.temperature)} fill=${temperatureColor(segment.temperature)} fill-opacity=".4"/>`)}
+      <path d=${path} fill="none" stroke="var(--primary-color,#03a9f4)" stroke-width="1.1" stroke-linejoin="round"/>
+    </svg>`;
   }
 
   private chart(plan: Segment[], days: Record<Day,Segment[] | undefined>, day: string, locale: string, edit?: (index: number) => void, selected?: number, dragStart?: (event: PointerEvent, kind: DragKind, index: number, low: number, high: number) => void) {
@@ -557,7 +602,7 @@ export class ThermostatScheduleCard extends LitElement {
           <text x=${x(minute)} y="128" text-anchor=${minute===0?"start":minute===1440?"end":"middle"}>${minuteLabel(minute)}</text></g>`)}
         ${intervals.map((segment,index)=>svg`<g class=${edit ? "editable-segment" : ""} @click=${edit ? ()=>edit(index) : nothing}><title>${minuteLabel(segment.start_minute)}–${minuteLabel(segment.end)} · ${number(segment.temperature)} °C</title>
           <rect class="hit" x=${x(segment.start_minute)} y=${top} width=${x(segment.end)-x(segment.start_minute)} height=${bottom-top} fill="transparent"/>
-          <rect class="fill" x=${x(segment.start_minute)} y=${y(segment.temperature)} width=${x(segment.end)-x(segment.start_minute)} height=${bottom-y(segment.temperature)}/>
+          <rect class="fill" style=${"fill:"+temperatureColor(segment.temperature)} x=${x(segment.start_minute)} y=${y(segment.temperature)} width=${x(segment.end)-x(segment.start_minute)} height=${bottom-y(segment.temperature)}/>
           ${segment.end-segment.start_minute>=135 ? svg`<text class="temperature" x=${(x(segment.start_minute)+x(segment.end))/2} y=${y(segment.temperature)-5} text-anchor="middle">${number(segment.temperature)}°</text>` : nothing}</g>`)}
         <path class="step" d=${path}/>
         ${dragStart ? intervals.map((segment,index)=>svg`<g>
@@ -579,7 +624,25 @@ export class ThermostatScheduleCard extends LitElement {
     </div>`;
   }
   static styles = css`
-    :host {display:block}
+    :host {display:block;container-type:inline-size}
+    .card-heading {display:grid;gap:2px;margin:0 0 8px;}
+    .card-title {margin:0;font:inherit;font-weight:600;font-size:16px;overflow-wrap:anywhere;}
+    .device-model {color:var(--secondary-text-color,#626d79);font-size:12px;overflow-wrap:anywhere;}
+    .quick-selection,.legend {display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:0 0 7px;}
+    .quick-selection button {border:1px solid var(--divider-color,#d7dce0);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;padding:5px 8px;cursor:pointer;}
+    .quick-selection button[aria-pressed=true] {border-color:var(--primary-color,#03a9f4);background:color-mix(in srgb,var(--primary-color,#03a9f4) 15%,transparent);font-weight:600;}
+    .legend {color:var(--secondary-text-color,#626d79);font-size:11px;gap:6px 10px;}
+    .legend span {display:flex;align-items:center;gap:4px;}
+    .legend i {width:12px;height:7px;border-radius:2px;display:inline-block;}
+    .days.has-previews {grid-template-columns:repeat(4,minmax(0,1fr));}
+    .has-previews .day-tile {grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;}
+    .has-previews .day-chip {text-align:left;padding-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .has-previews .day-check {margin:3px 6px 3px 0;}
+    .day-preview {grid-column:1/-1;min-width:0;display:grid;align-items:center;padding:1px 5px 4px;}
+    .day-preview .mini-chart {display:block;width:100%;height:auto;pointer-events:none;touch-action:auto;}
+    .preview-unknown {display:grid;min-height:20px;text-align:center;align-items:center;color:var(--secondary-text-color,#626d79);}
+    @container (max-width:380px) { .days.has-previews {grid-template-columns:repeat(2,minmax(0,1fr));} }
+
     ha-card {padding: 10px 12px 6px; color: var(--primary-text-color, #202124)}
     .days {display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px;}
     .day-tile {position:relative;display:grid;min-width:0;grid-template-rows:auto auto;border:1px solid var(--divider-color,#d7dce0);border-radius:8px;cursor:pointer;}
@@ -600,7 +663,7 @@ export class ThermostatScheduleCard extends LitElement {
     .interactive-chart {touch-action:none;}
     svg text {font:10px system-ui, sans-serif;fill:var(--secondary-text-color,#626d79);}
     .grid {stroke:var(--divider-color,#d7dce0); stroke-width:0.7;}
-    .fill {fill:var(--primary-color,#03a9f4);fill-opacity:.13;}
+    .fill {fill:var(--primary-color,#03a9f4);fill-opacity:.27;}
     .temperature {fill:var(--primary-text-color,#202124);font-weight:600;}
     .step {stroke:var(--primary-color,#03a9f4);stroke-width:2.6;stroke-linejoin:round;fill:none;}
     .empty {min-height:84px;display:grid;align-items:center;text-align:center;color:var(--secondary-text-color,#626d79);font-size:13px;margin:6px 0;}
@@ -623,40 +686,14 @@ export class ThermostatScheduleCard extends LitElement {
     .precision input {width:100%;min-width:0;box-sizing:border-box;font:inherit;color:var(--primary-text-color,#202124);background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#d7dce0);border-radius:6px;padding:6px;}
     .actions {display:flex;align-items:center;gap:6px;margin-top:8px;}
     .save-status {flex:1;color:var(--secondary-text-color,#626d79);font-size:11px;}
+    .save-status[data-status=confirmed] {color:var(--success-color,#22734e);font-weight:600;}
+    .save-status[data-status=error] {color:var(--error-color,#b00020);}
+    .save-status[data-status=draft] {color:var(--warning-color,#986306);}
     .actions .save {border-color:var(--primary-color,#03a9f4);color:var(--primary-color,#03a9f4);font-weight:600;}
     button:disabled,input:disabled {opacity:.55;cursor:default;}
     .feedback {font-size:12px;color:var(--secondary-text-color,#626d79);margin:7px 0 0;}
     .feedback[role=alert] {color:var(--error-color,#b00020);}
     .interval-list {position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
-  `;
-}
-
-class ThermostatScheduleCardEditor extends LitElement {
-  static properties = { hass:{attribute:false}, _config:{state:true} };
-  declare hass?: HomeAssistant;
-  private declare _config?: CardConfig;
-  setConfig(config: CardConfig) {this._config={...config};}
-  protected render() {
-    const german = this.hass?.language?.startsWith("de");
-    const entities = candidateEntities(this.hass);
-    const selected = this._config?.entity ?? "";
-    if (selected && !entities.includes(selected)) entities.unshift(selected);
-    return html`<label for="schedule-entity">${german ? "Zeitplan-Entität" : "Schedule entity"}</label>
-      <select id="schedule-entity" .value=${selected} @change=${this.change}>
-        <option value="">${german ? "Entität auswählen" : "Select entity"}</option>
-        ${entities.map(id=>html`<option value=${id} ?selected=${id===selected}>${this.hass?.states[id]?.attributes.friendly_name ?? id} (${id})</option>`)}
-      </select>`;
-  }
-  private change(event: Event) {
-    const entity=(event.target as HTMLSelectElement).value;
-    if (!entity) return;
-    this._config={...this._config,entity};
-    this.dispatchEvent(new CustomEvent("config-changed", {detail:{config:this._config},bubbles:true,composed:true}));
-  }
-  static styles=css`
-    :host {display:grid;gap:8px;}
-    label {font-size:14px;color:var(--secondary-text-color,#666);}
-    select {padding:10px;color:var(--primary-text-color,#222);background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#ccc);border-radius:4px;font:inherit;width:100%;}
   `;
 }
 
