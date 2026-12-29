@@ -1,0 +1,17 @@
+{
+  "domain": "thermostat_schedule",
+  "name": "Thermostat Schedule",
+  "version": "0.1.0",
+  "documentation": "https://github.com/DanLen97/ha-thermostat-schedule",
+  "issue_tracker": "https://github.com/DanLen97/ha-thermostat-schedule/issues",
+  "codeowners": [
+    "@DanLen97"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "mqtt",
+    "http"
+  ],
+  "iot_class": "local_push",
+  "integration_type": "device"
+}

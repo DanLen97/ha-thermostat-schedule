@@ -1,0 +1,21 @@
+{
+  "name": "ha-thermostat-schedule-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && esbuild src/thermostat-schedule-card.ts --bundle --format=esm --target=es2022 --minify --outfile=../custom_components/thermostat_schedule/frontend/thermostat-schedule-card.js --legal-comments=inline",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lit": "3.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "20.17.19",
+    "esbuild": "0.25.0",
+    "jsdom": "24.1.3",
+    "typescript": "5.7.3",
+    "vitest": "2.1.9"
+  }
+}

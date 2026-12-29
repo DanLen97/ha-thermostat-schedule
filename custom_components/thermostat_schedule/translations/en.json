@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect a SONOFF TRVZB schedule",
+        "description": "The device must be paired with Zigbee2MQTT. Its reported device metadata is verified before creating the sensor.",
+        "data": {
+          "base_topic": "Zigbee2MQTT base topic",
+          "friendly_name": "Exact device friendly name"
+        }
+      }
+    },
+    "error": {
+      "invalid_topic": "Enter valid MQTT topic segments without wildcards.",
+      "mqtt_unavailable": "Set up Home Assistant MQTT first.",
+      "device_not_found": "No matching SONOFF TRVZB was reported by Zigbee2MQTT."
+    },
+    "abort": {
+      "already_configured": "This thermostat is already configured."
+    }
+  }
+}
