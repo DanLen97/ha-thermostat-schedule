@@ -102,7 +102,7 @@ function minuteLabel(minute: number) {
 function candidateEntities(hass?: HomeAssistant): string[] {
   return Object.entries(hass?.states ?? {}).filter(([id, state]) => id.startsWith("sensor.")
       && capabilities(state.attributes.capabilities)
-      && (Object.hasOwn(state.attributes,"week_schedule") || state.attributes.model === "SONOFF TRVZB"))
+      && (state.attributes.thermostat_schedule === true || Object.hasOwn(state.attributes,"week_schedule") || state.attributes.model === "SONOFF TRVZB"))
     .map(([id]) => id).sort();
 }
 

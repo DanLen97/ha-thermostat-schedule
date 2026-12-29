@@ -10,8 +10,9 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_call_later
 
-from .const import DOMAIN, MODEL, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS
-from .schedule import DAYS, ScheduleState, SonoffAdapter
+from .adapters import MODELS, device_ieee, supported_device
+from .const import DOMAIN, DEFAULT_MODEL, CONF_MODEL, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS
+from .schedule import DAYS, ScheduleState
 
 SAVE_TIMEOUT = 30
 
@@ -26,7 +27,9 @@ class ThermostatScheduleSensor(SensorEntity):
     _attr_should_poll = False
 
     def __init__(self, data):
-        identity = data[CONF_IEEE_ADDRESS]
+        identity = data[CONF_IEEE_ADDRESS].lower()
+        self._model_id = data.get(CONF_MODEL, DEFAULT_MODEL)
+        definition = MODELS[self._model_id]
         name = data[CONF_FRIENDLY_NAME]
         self._topic = f"{data[CONF_BASE_TOPIC]}/{name}"
         # Address commands by immutable IEEE instead of a potentially reused friendly name.
@@ -45,10 +48,10 @@ class ThermostatScheduleSensor(SensorEntity):
         self._pending_plan = None
         self._cancel_timeout = None
         self._bridge_topic = f"{data[CONF_BASE_TOPIC]}/bridge/state"
-        self._schedule = ScheduleState(SonoffAdapter())
+        self._schedule = ScheduleState(definition.adapter())
         self._attr_unique_id = f"{identity}_native_schedule"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, identity)}, name=name, manufacturer="SONOFF", model="TRVZB",
+            identifiers={(DOMAIN, identity)}, name=name, manufacturer=definition.manufacturer, model=self._model_id,
         )
         self._device_available = True
         self._bridge_available = True
@@ -66,7 +69,8 @@ class ThermostatScheduleSensor(SensorEntity):
         """Keep invariant card identification available when this sensor is offline."""
         return {
             **(super().capability_attributes or {}),
-            "model": MODEL,
+            "thermostat_schedule": True,
+            "model": self._schedule.adapter.model,
             "capabilities": self._schedule.adapter.capabilities,
         }
 
@@ -218,19 +222,17 @@ class ThermostatScheduleSensor(SensorEntity):
             if not isinstance(payload, list):
                 payload = []
             matches = [device for device in payload if isinstance(device, dict)
-                       and (device.get("ieee_address") == self._identity
+                       and (device_ieee(device) == self._identity
                             or device.get("friendly_name") == self._friendly_name)]
             self._identity_verified = (
                 len(matches) == 1
-                and matches[0].get("ieee_address") == self._identity
+                and supported_device(matches[0]) == (self._identity, self._model_id)
                 and matches[0].get("friendly_name") == self._friendly_name
-                and isinstance(matches[0].get("definition"), dict)
-                and matches[0]["definition"].get("model") == "TRVZB"
             )
             self._metadata_invalid = not self._identity_verified
             if not self._identity_verified:
                 self._invalidate_write_baselines()
-                self._schedule = ScheduleState(SonoffAdapter())
+                self._schedule = ScheduleState(self._schedule.adapter)
                 self._finish_save("error", error="Thermostat MQTT identity changed")
                 self.async_write_ha_state()
 
