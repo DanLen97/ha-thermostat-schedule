@@ -1,8 +1,49 @@
 # Home Assistant Thermostat Schedule
 
-A local Home Assistant custom integration and dashboard card for **editing the native weekly heating schedules** of supported Zigbee2MQTT thermostats. Each thermostat continues to execute its own native schedule: Home Assistant does not run a separate heating automation. The thermostat must already be in the appropriate native schedule/auto mode. Saving a plan never switches the mode or changes the live setpoint.
+[![Manifest version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FDanLen97%2Fha-thermostat-schedule%2Frefs%2Fheads%2Fintegration%2Fmvp%2Fcustom_components%2Fthermostat_schedule%2Fmanifest.json&query=%24.version&label=manifest%20version&color=2a8f85)](custom_components/thermostat_schedule/manifest.json)
+[![Minimum Home Assistant version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FDanLen97%2Fha-thermostat-schedule%2Frefs%2Fheads%2Fintegration%2Fmvp%2Fhacs.json&query=%24.homeassistant&label=HA%20minimum&color=03a9f4&logo=homeassistant&logoColor=white)](hacs.json)
+[![CI status](https://github.com/DanLen97/ha-thermostat-schedule/actions/workflows/ci.yml/badge.svg?branch=integration%2Fmvp&event=push)](https://github.com/DanLen97/ha-thermostat-schedule/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-2a8f85)](LICENSE)
 
-The first two model adapters have automated fixture, MQTT-mock and card tests. **Physical thermostat validation is still pending.** Install and test carefully, especially before changing an existing heating schedule.
+**Edit your thermostat's native weekly heating schedule, right in Home Assistant.**
+
+A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest thermostats. Drag temperature steps and time boundaries, edit exact values, or copy a day's plan across the week.
+
+<p align="center">
+  <a href="images/card-compact.png"><img src="images/card-compact.png" alt="Compact thermostat schedule card with weekday chips, a temperature step graph, interval controls and Save button" width="360"></a>
+  <a href="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded thermostat schedule card with optional title, model, quick selection, legend and weekday graph previews" width="360"></a>
+  <br>
+  <sub>Compact editor (default) · Expanded view with all five optional details</sub>
+</p>
+
+<p align="center">
+  <a href="#installation"><strong>Install</strong></a> ·
+  <a href="#supported-devices">Supported devices</a> ·
+  <a href="#add-the-dashboard-card">Configure the card</a>
+</p>
+
+<details>
+<summary>More screenshots: mobile layout and card settings</summary>
+
+<p align="center">
+  <a href="images/card-mobile.png"><img src="images/card-mobile.png" alt="Mobile schedule card with responsive weekday tiles and daily graph" width="210"></a>
+  <br>
+  <sub>Responsive mobile layout</sub>
+</p>
+
+<p align="center">
+  <a href="images/card-editor.png"><img src="images/card-editor.png" alt="Home Assistant card settings with schedule entity selector and five independent display toggles" width="400"></a>
+  <br>
+  <sub>Card configuration: five independent optional display settings</sub>
+</p>
+
+</details>
+
+Screenshots are real renders of the shipped dashboard card using synthetic schedules and simulated Home Assistant state, not captures from a household installation.
+
+The integration uses Home Assistant's existing MQTT connection. Each thermostat continues to execute its own native schedule; Home Assistant does not run a separate heating automation. The thermostat must already be in the appropriate native schedule/auto mode. Saving a plan never switches the mode or changes the live setpoint.
+
+The first two model adapters have automated fixture, MQTT-mock and card tests (backend tests pinned to Home Assistant 2026.2.3). **Physical thermostat validation is still pending.** Install and test carefully, especially before changing an existing heating schedule.
 
 ## Supported devices
 
