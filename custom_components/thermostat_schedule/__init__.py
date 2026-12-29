@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 
 from homeassistant.helpers import config_validation as cv
 
-from .const import CARD_URL, DOMAIN
+from .adapters import MODELS
+from .const import CARD_URL, DOMAIN, CONF_MODEL, DEFAULT_MODEL
 from .services import async_setup_services
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -27,7 +28,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Wait for the configured HA MQTT client before creating the sensor."""
     from homeassistant.components import mqtt
-    from homeassistant.exceptions import ConfigEntryNotReady
+    from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+    model = entry.data.get(CONF_MODEL, DEFAULT_MODEL)
+    if not isinstance(model, str) or model not in MODELS:
+        raise ConfigEntryError("Unsupported Zigbee2MQTT thermostat model")
     if not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady("Home Assistant MQTT client is unavailable")
     await hass.config_entries.async_forward_entry_setups(entry, ["sensor"])

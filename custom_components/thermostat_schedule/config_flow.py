@@ -1,15 +1,15 @@
-"""Configure one TRVZB by exact metadata match on Zigbee2MQTT bridge/devices."""
+"""Configure one supported thermostat by exact metadata match on Zigbee2MQTT bridge/devices."""
 from __future__ import annotations
 
 import asyncio
 import json
-import re
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import mqtt
 from homeassistant.core import callback
 
-from .const import DOMAIN, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, DEFAULT_BASE_TOPIC
+from .adapters import device_ieee, supported_device
+from .const import DOMAIN, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_MODEL, DEFAULT_BASE_TOPIC
 
 def _valid_topic_part(value: str) -> bool:
     return bool(value and value.strip() == value and not any(c in value for c in "#+\x00")
@@ -28,15 +28,16 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             elif not await mqtt.async_wait_for_mqtt_client(self.hass):
                 errors["base"] = "mqtt_unavailable"
             else:
-                result = await self._find_sonoff(base, name)
+                result = await self._find_thermostat(base, name)
                 if result is None:
                     errors["base"] = "device_not_found"
                 else:
-                    await self.async_set_unique_id(result.lower())
+                    identity, model = result
+                    await self.async_set_unique_id(identity)
                     self._abort_if_unique_id_configured()
                     return self.async_create_entry(
                         title=f"{name} schedule",
-                        data={CONF_BASE_TOPIC: base, CONF_FRIENDLY_NAME: name, CONF_IEEE_ADDRESS: result.lower()},
+                        data={CONF_BASE_TOPIC: base, CONF_FRIENDLY_NAME: name, CONF_IEEE_ADDRESS: identity, CONF_MODEL: model},
                     )
         data_schema = vol.Schema({
             vol.Required(CONF_BASE_TOPIC, default=DEFAULT_BASE_TOPIC): str,
@@ -44,7 +45,7 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         })
         return self.async_show_form(step_id="user", data_schema=data_schema, errors=errors)
 
-    async def _find_sonoff(self, base: str, name: str) -> str | None:
+    async def _find_thermostat(self, base: str, name: str) -> tuple[str, str] | None:
         future = asyncio.get_running_loop().create_future()
 
         @callback
@@ -54,13 +55,13 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if not isinstance(devices, list):
                     return
                 matches = [device for device in devices if isinstance(device, dict)
-                           and device.get("friendly_name") == name
-                           and isinstance(device.get("definition"), dict)
-                           and device["definition"].get("model") == "TRVZB"
-                           and isinstance(device.get("ieee_address"), str)
-                           and re.fullmatch(r"0x[0-9a-fA-F]{16}", device["ieee_address"])]
+                           and device.get("friendly_name") == name]
+                result = supported_device(matches[0]) if len(matches) == 1 else None
+                if result and sum(isinstance(device, dict) and device_ieee(device) == result[0]
+                                  for device in devices) != 1:
+                    result = None
                 if not future.done():
-                    future.set_result(matches[0]["ieee_address"] if len(matches) == 1 else None)
+                    future.set_result(result)
             except (TypeError, ValueError):
                 return
 
