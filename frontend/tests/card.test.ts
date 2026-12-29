@@ -40,9 +40,10 @@ describe("native schedule card", () => {
     expect(buttons).toHaveLength(7);
     expect(buttons[1].getAttribute("aria-pressed")).toBe("true");
     expect(root(card).querySelector("svg[role='img']")).not.toBeNull();
+    expect(root(card).querySelector("svg.interactive-chart")).toBeNull();
     expect(root(card).querySelector(".interval-list")?.textContent).toContain("22.5");
     expect(root(card).querySelector(".interval-list")?.textContent).toContain("07:30");
-    expect(root(card).querySelectorAll("input")).toHaveLength(0);
+    expect(root(card).querySelectorAll("input:not([type=checkbox])")).toHaveLength(0);
     expect(root(card).querySelector<HTMLButtonElement>(".save")?.disabled).toBe(true);
     expect(root(card).querySelectorAll("select")).toHaveLength(0);
   });
@@ -132,6 +133,7 @@ describe("native schedule card", () => {
   it("drags boundary and setpoint independently, snaps/clamps, and only saves the resulting draft explicitly", async () => {
     const c=await editable();
     expect(root(c.card).querySelectorAll(".boundary-handle")).toHaveLength(1);
+    expect(root(c.card).querySelector("svg.interactive-chart")).not.toBeNull();
     expect(root(c.card).querySelectorAll(".temperature-handle")).toHaveLength(2);
     await drag(c,'.boundary-handle[data-index="1"]',20,0);
     expect(c.field("time").value).toBe("08:45");
@@ -355,7 +357,7 @@ describe("native schedule card", () => {
     await c.report();
     dayButtons(c.card)[0].click();
     await c.card.updateComplete;
-    expect(c.save().disabled).toBe(true);
+    expect(c.save().disabled).toBe(false); // one Save covers all explicitly edited drafts
     expect(root(c.card).textContent).toContain("Draft for Tuesday");
     dayButtons(c.card)[1].click();
     await c.card.updateComplete;
@@ -364,6 +366,181 @@ describe("native schedule card", () => {
     await c.card.updateComplete;
     expect(c.callService).toHaveBeenCalledTimes(2);
     expect(c.callService.mock.calls[1][2].request_id).not.toBe(request_id);
+  });
+
+  it("checkboxes are independent of navigation and copy dialog cancel leaves all drafts unchanged", async () => {
+    const c = await editable();
+    const check = (day: string) => root(c.card).querySelector<HTMLInputElement>('.day-check[data-day="'+day+'"]')!;
+    expect(check("tuesday").checked).toBe(true);
+    check("monday").click();
+    await c.card.updateComplete;
+    expect(dayButtons(c.card)[1].getAttribute("aria-pressed")).toBe("true");
+    expect(check("monday").checked).toBe(true);
+    dayButtons(c.card)[0].click();
+    await c.card.updateComplete;
+    expect(check("tuesday").checked).toBe(true);
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("16.5");
+    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLButtonElement>('.copy-group[data-group="all"]')!.click();
+    await c.card.updateComplete;
+    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("complete day plan");
+    root(c.card).querySelector<HTMLButtonElement>(".copy-cancel")!.click();
+    await c.card.updateComplete;
+    expect(c.save().disabled).toBe(true);
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("copies only confirmed destinations as local drafts, never changes unknown plans, and discards all unsaved copies", async () => {
+    const c = await editable();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLButtonElement>('.copy-group[data-group="weekdays"]')!.click();
+    await c.card.updateComplete;
+    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("Wednesday");
+    root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
+    await c.card.updateComplete;
+    expect(c.callService).not.toHaveBeenCalled();
+    dayButtons(c.card)[0].click();
+    await c.card.updateComplete;
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("22.5");
+    expect(c.save().disabled).toBe(false);
+    dayButtons(c.card)[2].click();
+    await c.card.updateComplete;
+    expect(root(c.card).textContent).toContain("No reported schedule");
+    await c.discard();
+    dayButtons(c.card)[0].click();
+    await c.card.updateComplete;
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("16.5");
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("applies selected day edits only after explicit complete replacement confirmation and saves sequentially", async () => {
+    const c = await editable({monday,tuesday,wednesday:monday});
+    const check = (day: string) => root(c.card).querySelector<HTMLInputElement>('.day-check[data-day="'+day+'"]')!;
+    check("monday").click();
+    check("wednesday").click();
+    await c.card.updateComplete;
+    await c.choose(1);
+    await c.set("number","24");
+    root(c.card).querySelector<HTMLButtonElement>(".apply-selected")!.click();
+    await c.card.updateComplete;
+    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("Monday");
+    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("Wednesday");
+    root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
+    await c.card.updateComplete;
+    expect(c.callService).not.toHaveBeenCalled();
+    c.save().click();
+    c.save().click();
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(1);
+    const first = c.callService.mock.calls[0][2];
+    expect(first.day).toBe("monday");
+    const updated = first.segments;
+    await c.report({monday:updated,tuesday,wednesday:monday},{request_id:"other",day:"monday",status:"confirmed"});
+    expect(c.callService).toHaveBeenCalledTimes(1);
+    await c.report({monday:updated,tuesday,wednesday:monday},{request_id:first.request_id,day:"monday",status:"confirmed"});
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(2);
+    const second = c.callService.mock.calls[1][2];
+    expect(second.day).toBe("tuesday");
+    await c.report({monday:updated,tuesday,wednesday:monday},{request_id:second.request_id,day:"tuesday",status:"error",error:"Timeout"});
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(2);
+    expect(c.status()).toContain("Error");
+    expect(root(c.card).querySelector('.day-chip[data-day="monday"]')?.getAttribute("data-status")).toBe("confirmed");
+    expect(root(c.card).querySelector('.day-chip[data-day="wednesday"]')?.getAttribute("data-status")).toBe("draft");
+    c.save().click();
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(3);
+    const retry = c.callService.mock.calls[2][2];
+    expect(retry.day).toBe("tuesday");
+    expect(retry.request_id).not.toBe(second.request_id);
+    await c.report({monday:updated,tuesday:retry.segments,wednesday:monday},{request_id:retry.request_id,day:"tuesday",status:"confirmed"});
+    expect(c.callService).toHaveBeenCalledTimes(4);
+    const third = c.callService.mock.calls[3][2];
+    expect(third.day).toBe("wednesday");
+    await c.report({monday:updated,tuesday:retry.segments,wednesday:third.segments},{request_id:third.request_id,day:"wednesday",status:"confirmed"});
+    expect(c.callService).toHaveBeenCalledTimes(4);
+    expect(c.save().disabled).toBe(true);
+  });
+
+  it("selected drag edits remain local until applying the complete plan, with cancellation preserving other drafts", async () => {
+    const c=await editable();
+    root(c.card).querySelector<HTMLInputElement>('.day-check[data-day="monday"]')!.click();
+    await c.card.updateComplete;
+    await drag(c,'.boundary-handle[data-index="1"]',20,0);
+    const changedTime=c.field("time").value;
+    expect(changedTime).not.toBe("07:30");
+    root(c.card).querySelector<HTMLButtonElement>(".apply-selected")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLButtonElement>(".copy-cancel")!.click();
+    await c.card.updateComplete;
+    dayButtons(c.card)[0].click();
+    await c.card.updateComplete;
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("06:00");
+    dayButtons(c.card)[1].click();
+    await c.card.updateComplete;
+    expect(c.field("time").value).toBe(changedTime);
+    root(c.card).querySelector<HTMLButtonElement>(".apply-selected")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
+    await c.card.updateComplete;
+    dayButtons(c.card)[0].click();
+    await c.card.updateComplete;
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain(changedTime);
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("does not apply a copy if the report changed while the confirmation dialog was open", async () => {
+    const c=await editable();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLInputElement>('.copy-check[data-day="monday"]')!.click();
+    await c.card.updateComplete;
+    await c.report({monday:[{start_minute:0,temperature:30}],tuesday});
+    expect(root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.disabled).toBe(true);
+    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("Schedule changed");
+    root(c.card).querySelector<HTMLButtonElement>(".copy-cancel")!.click();
+    await c.card.updateComplete;
+    expect(c.save().disabled).toBe(true);
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+
+  it("late confirmation after entity selection changes cannot send remaining days to either device", async () => {
+    const c=await editable();
+    await c.choose(1);
+    await c.set("number","24");
+    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLInputElement>('.copy-check[data-day="monday"]')!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
+    await c.card.updateComplete;
+    c.save().click();
+    await c.card.updateComplete;
+    const first=c.callService.mock.calls[0][2];
+    expect(first.day).toBe("monday");
+    c.card.setConfig({entity:"sensor.other_schedule"});
+    await c.report({monday:first.segments,tuesday},{request_id:first.request_id,day:"monday",status:"confirmed"});
+    expect(c.callService).toHaveBeenCalledTimes(1);
+    expect(root(c.card).textContent).toContain("Unavailable");
+  });
+
+  it("blocks a whole batch before saving if a copied destination's report conflicts", async () => {
+    const c = await editable();
+    await c.choose(1);
+    await c.set("number","24");
+    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLInputElement>('.copy-check[data-day="monday"]')!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
+    await c.card.updateComplete;
+    await c.report({monday:[{start_minute:0,temperature:30}],tuesday});
+    expect(c.save().disabled).toBe(true);
+    c.save().click();
+    expect(c.callService).not.toHaveBeenCalled();
   });
 
   it("keeps a local draft but blocks saving until fresh-day eligibility returns", async () => {
@@ -424,6 +601,49 @@ describe("native schedule card", () => {
     expect(c.field("number").value).toBe("24");
   });
 
+  it("allows local recovery after a watchdog error while the backend still reports pending", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-05T23:30:00Z"));
+    const c=await editable();
+    await c.choose(1);
+    await c.set("number","24");
+    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLInputElement>('.copy-check[data-day="monday"]')!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
+    await c.card.updateComplete;
+    c.save().click();
+    await c.card.updateComplete;
+    const first=c.callService.mock.calls[0][2];
+    await c.report({monday,tuesday},{request_id:first.request_id,day:"monday",status:"pending"});
+    await vi.advanceTimersByTimeAsync(45001);
+    await c.card.updateComplete;
+    expect(c.status()).toContain("Error");
+    expect(root(c.card).querySelector('.day-chip[data-day="monday"]')?.getAttribute("data-status")).toBe("error");
+    expect(root(c.card).querySelector('.day-chip[data-day="tuesday"]')?.getAttribute("data-status")).toBe("draft");
+    expect(c.save().disabled).toBe(true);
+    c.save().click();
+    expect(c.callService).toHaveBeenCalledTimes(1);
+    const discard=root(c.card).querySelector<HTMLButtonElement>(".discard")!;
+    expect(discard.disabled).toBe(false);
+    await c.discard();
+    expect(c.callService).toHaveBeenCalledTimes(1);
+    expect(root(c.card).querySelector(".discard")).toBeNull();
+    expect(c.save().disabled).toBe(true);
+    await c.choose(1);
+    await c.set("number","25");
+    expect(c.save().disabled).toBe(true); // even a new local draft cannot publish
+    await c.report({monday,tuesday},{request_id:first.request_id,day:"monday",status:"error",error:"timeout"});
+    expect(c.save().disabled).toBe(false);
+    expect(c.callService).toHaveBeenCalledTimes(1); // never auto retry
+    c.save().click();
+    await c.card.updateComplete;
+    expect(c.callService).toHaveBeenCalledTimes(2);
+    expect(c.callService.mock.calls[1][2].day).toBe("tuesday");
+  });
+
   it("uses whole-day chips for navigation and preserves choice when HA reports updated state", async () => {
     const card = await mount({ monday, tuesday });
     dayButtons(card)[0].click();
@@ -443,6 +663,7 @@ describe("native schedule card", () => {
     dayButtons(card)[0].click();
     await card.updateComplete;
     expect(root(card).querySelector("svg[role='img']")).not.toBeNull();
+    expect(root(card).querySelector("svg.interactive-chart")).toBeNull();
   });
 
   it.each([
@@ -469,6 +690,7 @@ describe("native schedule card", () => {
     await card.updateComplete;
     expect(root(card).querySelector(".freshness")?.textContent).toContain("Cached");
     expect(root(card).querySelector("svg[role='img']")).not.toBeNull();
+    expect(root(card).querySelector("svg.interactive-chart")).toBeNull();
   });
   it("labels unavailable data rather than representing stale schedule as current", async () => {
     const card = await mount({ tuesday }, "unavailable");
