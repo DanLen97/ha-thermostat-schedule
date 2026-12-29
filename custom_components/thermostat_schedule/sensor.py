@@ -3,21 +3,25 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from homeassistant.components import mqtt
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers import device_registry as dr
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_call_later
 
-from .adapters import MODELS, device_ieee, supported_device
+from .adapters import MODELS
+from .identity import DeviceDirectory, DeviceIdentity, DeviceRecord
 from .const import DOMAIN, DEFAULT_MODEL, CONF_MODEL, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS
 from .schedule import DAYS, ScheduleState
 
 SAVE_TIMEOUT = 30
+_LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ThermostatScheduleSensor(entry.data)])
+    async_add_entities([ThermostatScheduleSensor(entry)])
 
 class ThermostatScheduleSensor(SensorEntity):
     """Expose native week and run single-day save operations."""
@@ -26,22 +30,28 @@ class ThermostatScheduleSensor(SensorEntity):
     _attr_icon = "mdi:calendar-clock"
     _attr_should_poll = False
 
-    def __init__(self, data):
-        identity = data[CONF_IEEE_ADDRESS].lower()
+    def __init__(self, entry):
+        self._entry = entry
+        data = entry.data
+        self._identity = DeviceIdentity(data[CONF_BASE_TOPIC], data[CONF_IEEE_ADDRESS])
         self._model_id = data.get(CONF_MODEL, DEFAULT_MODEL)
         definition = MODELS[self._model_id]
         name = data[CONF_FRIENDLY_NAME]
-        self._topic = f"{data[CONF_BASE_TOPIC]}/{name}"
-        # Address commands by immutable IEEE instead of a potentially reused friendly name.
-        self._command_topic = f"{data[CONF_BASE_TOPIC]}/{identity}/set"
-        self._identity = identity
         self._friendly_name = name
-        self._devices_topic = f"{data[CONF_BASE_TOPIC]}/bridge/devices"
+        self._command_topic = self._identity.command_topic
+        self._devices_topic = f"{self._identity.base_topic}/bridge/devices"
         self._identity_verified = False
-        self._metadata_invalid = False
+        self._binding_complete = False
+        self._identity_status = "waiting_for_metadata"
+        self._latest_record: DeviceRecord | None = None
+        self._desired_record: DeviceRecord | None = None
+        self._generation = 0
+        self._bound_unsubscribers = []
+        self._bind_tasks = set()
+        self._bind_lock = asyncio.Lock()
+        self._removed = False
         self._mqtt_connected = True
         self._write_eligible_days = set()
-        self._requires_fresh_reports = False
         self._publish_succeeded = False
         self._matching_report = False
         self._save_operation = None
@@ -49,9 +59,9 @@ class ThermostatScheduleSensor(SensorEntity):
         self._cancel_timeout = None
         self._bridge_topic = f"{data[CONF_BASE_TOPIC]}/bridge/state"
         self._schedule = ScheduleState(definition.adapter())
-        self._attr_unique_id = f"{identity}_native_schedule"
+        self._attr_unique_id = f"{self._identity.key}_native_schedule"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, identity)}, name=name, manufacturer=definition.manufacturer, model=self._model_id,
+            identifiers={(DOMAIN, self._identity.key)}, name=name, manufacturer=definition.manufacturer, model=self._model_id,
         )
         self._device_available = True
         self._bridge_available = True
@@ -80,8 +90,9 @@ class ThermostatScheduleSensor(SensorEntity):
             "week_schedule": dict(self._schedule.week),
             "schedule_freshness": dict(self._schedule.freshness),
             "save_operation": self._save_operation,
+            "identity_status": self._identity_status,
             "write_eligible_days": [day for day in DAYS if day in self._write_eligible_days]
-                if self.available and self._identity_verified else [],
+                if self.available and self._identity_verified and self._binding_complete else [],
         }
 
     @callback
@@ -110,14 +121,14 @@ class ThermostatScheduleSensor(SensorEntity):
     def _invalidate_write_baselines(self):
         """Keep last-known display values, but require new non-retained day evidence."""
         self._write_eligible_days.clear()
-        self._requires_fresh_reports = True
         for day, plan in self._schedule.week.items():
             if plan is not None:
                 self._schedule.freshness[day] = "cached"
 
     async def async_save_day(self, day, segments, expected, request_id):
         """Validate known baseline and identity; send exactly one changed day."""
-        if not self.available or not self._identity_verified or not mqtt.is_connected(self.hass):
+        if (not self.available or not self._identity_verified or not self._binding_complete
+                or not mqtt.is_connected(self.hass)):
             raise ServiceValidationError("Thermostat is offline or its MQTT identity is not verified")
         if self._pending_plan is not None:
             raise ServiceValidationError("A schedule save is already pending")
@@ -177,6 +188,207 @@ class ThermostatScheduleSensor(SensorEntity):
             self._cancel_timeout = None
         self._pending_plan = None
 
+    @callback
+    def _on_state(self, message):
+        try:
+            payload = json.loads(message.payload)
+        except (ValueError, TypeError):
+            return
+        if not isinstance(payload, dict):
+            return
+        updates = self._schedule.adapter.decode_report(payload)
+        if not updates:
+            return
+        for day, plan in updates.items():
+            if plan is None or (message.retain and plan != self._schedule.week[day]):
+                self._write_eligible_days.discard(day)
+            if (plan is not None and self.available and self._identity_verified
+                    and not message.retain):
+                self._write_eligible_days.add(day)
+        self._schedule.apply_report(payload, retained=message.retain)
+        if self._pending_plan is not None and not message.retain and self.available and self._identity_verified:
+            day = self._save_operation["day"]
+            # Only an explicit matching field from a later non-retained report
+            # counts. The converter may optimistically echo; not physical proof.
+            if day in updates:
+                self._matching_report = updates[day] == self._pending_plan
+                if self._matching_report and self._publish_succeeded:
+                    self._finish_save("confirmed", evidence="mqtt_report")
+        self.async_write_ha_state()
+
+    @staticmethod
+    def _parse_availability(message):
+        payload = message.payload
+        try:
+            decoded = json.loads(payload)
+            if isinstance(decoded, dict):
+                payload = decoded.get("state")
+            elif isinstance(decoded, str):
+                payload = decoded
+        except (TypeError, ValueError):
+            pass
+        return payload if payload in ("online", "offline") else None
+
+    @callback
+    def _on_availability(self, message):
+        if (state := self._parse_availability(message)) is not None:
+            self._device_available = state == "online"
+            if not self._device_available:
+                self._invalidate_write_baselines()
+                self._finish_save("error", error="Thermostat became unavailable")
+            self.async_write_ha_state()
+
+    @callback
+    def _request_binding(self, record, *, error=None, clear_schedule=False):
+        """Invalidate the old generation synchronously before scheduling I/O."""
+        if record is not None and record == self._desired_record:
+            return
+        renamed = record is not None and record.friendly_name != self._friendly_name
+        if renamed:
+            error = "Thermostat MQTT topic changed; wait for its current schedule"
+        if error:
+            self._invalidate_write_baselines()
+            if clear_schedule:
+                self._schedule = ScheduleState(self._schedule.adapter)
+            self._finish_save("error", error=error)
+
+        if record == self._desired_record:
+            if record is None:
+                self._identity_verified = False
+                self._binding_complete = False
+                self._identity_status = "unverified" if clear_schedule else "waiting_for_metadata"
+                self.async_write_ha_state()
+            return
+
+        self._generation += 1
+        self._desired_record = record
+        self._binding_complete = False
+        self._identity_verified = record is not None
+        self._identity_status = ("rebinding" if record else
+                                 "unverified" if clear_schedule else "waiting_for_metadata")
+        if record is not None:
+            # Availability from a previously bound name is not evidence about
+            # the newly bound name. Device availability is optional in Z2M.
+            self._device_available = True
+        self.async_write_ha_state()
+        task = self.hass.async_create_task(
+            self._async_bind(record, self._generation), "thermostat schedule MQTT binding")
+        self._bind_tasks.add(task)
+        task.add_done_callback(self._bind_tasks.discard)
+
+    @callback
+    def _unsubscribe_bound(self):
+        for unsubscribe in self._bound_unsubscribers:
+            unsubscribe()
+        self._bound_unsubscribers.clear()
+
+    async def _async_bind(self, record, generation):
+        """Subscribe to the verified current topic; stale generations cannot act."""
+        async with self._bind_lock:
+            if self._removed or generation != self._generation:
+                return
+            self._unsubscribe_bound()
+            if record is None:
+                return
+
+            def active():
+                return (not self._removed and generation == self._generation
+                        and self._identity_verified)
+
+            @callback
+            def on_state(message):
+                if active():
+                    self._on_state(message)
+
+            @callback
+            def on_availability(message):
+                if active():
+                    self._on_availability(message)
+
+            subscribers = []
+            try:
+                subscribers.append(await mqtt.async_subscribe(
+                    self.hass, record.availability_topic, on_availability, qos=0))
+                if not active():
+                    return
+                subscribers.append(await mqtt.async_subscribe(
+                    self.hass, record.state_topic, on_state, qos=0))
+                if not active():
+                    return
+                self._bound_unsubscribers = subscribers
+                subscribers = []
+                self._binding_complete = True
+                self._identity_status = "verified"
+                self._persist_name(record.friendly_name)
+            except Exception:
+                if active():
+                    self._identity_verified = False
+                    self._binding_complete = False
+                    self._identity_status = "unverified"
+                    self._desired_record = None
+                    self._invalidate_write_baselines()
+                _LOGGER.exception("Unable to subscribe to verified thermostat schedule")
+            finally:
+                for unsubscribe in subscribers:
+                    unsubscribe()
+                if not self._removed and generation == self._generation:
+                    self.async_write_ha_state()
+
+    @callback
+    def _persist_name(self, name):
+        if name == self._friendly_name:
+            return
+        self._friendly_name = name
+        self.hass.config_entries.async_update_entry(
+            self._entry, data={**self._entry.data, CONF_FRIENDLY_NAME: name},
+            title=f"{name} schedule")
+        if self.registry_entry and self.registry_entry.device_id:
+            dr.async_get(self.hass).async_update_device(self.registry_entry.device_id, name=name)
+
+    @callback
+    def _on_devices(self, message):
+        if self._removed:
+            return
+        try:
+            payload = json.loads(message.payload)
+        except (TypeError, ValueError):
+            payload = None
+        directory = DeviceDirectory(self._identity.base_topic, payload, MODELS)
+        record = directory.resolve_ieee(self._identity.ieee_address)
+        if record is None or record.model_id != self._model_id:
+            self._latest_record = None
+            self._request_binding(None, error="Thermostat MQTT identity is missing, ambiguous or changed",
+                                  clear_schedule=True)
+            return
+        self._latest_record = record
+        if self._mqtt_connected and self._bridge_available:
+            self._request_binding(record)
+
+    @callback
+    def _on_bridge_availability(self, message):
+        if self._removed:
+            return
+        if (state := self._parse_availability(message)) is not None:
+            self._bridge_available = state == "online"
+            if not self._bridge_available:
+                self._latest_record = None
+                self._request_binding(None, error="Zigbee2MQTT bridge became unavailable")
+            elif self._mqtt_connected and self._latest_record is not None:
+                self._request_binding(self._latest_record)
+            self.async_write_ha_state()
+
+    @callback
+    def _on_connection(self, connected):
+        if self._removed:
+            return
+        self._mqtt_connected = connected
+        if not connected:
+            self._latest_record = None
+            self._request_binding(None, error="MQTT connection lost")
+        elif self._bridge_available and self._latest_record is not None:
+            self._request_binding(self._latest_record)
+        self.async_write_ha_state()
+
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         self._mqtt_connected = mqtt.is_connected(self.hass)
@@ -184,100 +396,22 @@ class ThermostatScheduleSensor(SensorEntity):
         sensors.add(self)
         self.async_on_remove(lambda: sensors.discard(self))
         self.async_on_remove(self._remove_save_state)
+        self.async_on_remove(mqtt.async_subscribe_connection_status(self.hass, self._on_connection))
+        self.async_on_remove(await mqtt.async_subscribe(
+            self.hass, self._bridge_topic, self._on_bridge_availability, qos=0))
+        self.async_on_remove(await mqtt.async_subscribe(
+            self.hass, self._devices_topic, self._on_devices, qos=0))
 
-        @callback
-        def on_state(message):
-            try:
-                payload = json.loads(message.payload)
-            except (ValueError, TypeError):
-                return
-            if self._metadata_invalid or not isinstance(payload, dict):
-                return
-            updates = self._schedule.adapter.decode_report(payload)
-            if not updates:
-                return
-            for day, plan in updates.items():
-                if plan is None or (message.retain and plan != self._schedule.week[day]):
-                    self._write_eligible_days.discard(day)
-                if (plan is not None and self.available and self._identity_verified
-                        and (not message.retain or not self._requires_fresh_reports)):
-                    self._write_eligible_days.add(day)
-            self._schedule.apply_report(payload, retained=message.retain)
-            if self._pending_plan is not None and not message.retain and self.available and self._identity_verified:
-                day = self._save_operation["day"]
-                # Only an explicit matching field from a later non-retained report
-                # counts. The converter may optimistically echo; not physical proof.
-                if day in updates:
-                    self._matching_report = updates[day] == self._pending_plan
-                    if self._matching_report and self._publish_succeeded:
-                        self._finish_save("confirmed", evidence="mqtt_report")
-            self.async_write_ha_state()
-
-        @callback
-        def on_devices(message):
-            try:
-                payload = json.loads(message.payload)
-            except (TypeError, ValueError):
-                payload = []
-            if not isinstance(payload, list):
-                payload = []
-            matches = [device for device in payload if isinstance(device, dict)
-                       and (device_ieee(device) == self._identity
-                            or device.get("friendly_name") == self._friendly_name)]
-            self._identity_verified = (
-                len(matches) == 1
-                and supported_device(matches[0]) == (self._identity, self._model_id)
-                and matches[0].get("friendly_name") == self._friendly_name
-            )
-            self._metadata_invalid = not self._identity_verified
-            if not self._identity_verified:
-                self._invalidate_write_baselines()
-                self._schedule = ScheduleState(self._schedule.adapter)
-                self._finish_save("error", error="Thermostat MQTT identity changed")
-                self.async_write_ha_state()
-
-        def parse_availability(message):
-            payload = message.payload
-            try:
-                decoded = json.loads(payload)
-                if isinstance(decoded, dict):
-                    payload = decoded.get("state")
-                elif isinstance(decoded, str):
-                    payload = decoded
-            except (TypeError, ValueError):
-                pass
-            return payload if payload in ("online", "offline") else None
-
-        @callback
-        def on_availability(message):
-            if (state := parse_availability(message)) is not None:
-                self._device_available = state == "online"
-                if not self._device_available:
-                    self._invalidate_write_baselines()
-                    self._finish_save("error", error="Thermostat became unavailable")
-                self.async_write_ha_state()
-
-        @callback
-        def on_bridge_availability(message):
-            if (state := parse_availability(message)) is not None:
-                self._bridge_available = state == "online"
-                if not self._bridge_available:
-                    self._identity_verified = False
-                    self._invalidate_write_baselines()
-                    self._finish_save("error", error="Zigbee2MQTT bridge became unavailable")
-                self.async_write_ha_state()
-
-        @callback
-        def on_connection(connected):
-            self._mqtt_connected = connected
-            if not connected:
-                self._identity_verified = False
-                self._invalidate_write_baselines()
-                self._finish_save("error", error="MQTT connection lost")
-            self.async_write_ha_state()
-
-        self.async_on_remove(mqtt.async_subscribe_connection_status(self.hass, on_connection))
-        self.async_on_remove(await mqtt.async_subscribe(self.hass, self._bridge_topic, on_bridge_availability, qos=0))
-        self.async_on_remove(await mqtt.async_subscribe(self.hass, f"{self._topic}/availability", on_availability, qos=0))
-        self.async_on_remove(await mqtt.async_subscribe(self.hass, self._devices_topic, on_devices, qos=0))
-        self.async_on_remove(await mqtt.async_subscribe(self.hass, self._topic, on_state, qos=0))
+    async def async_will_remove_from_hass(self):
+        self._removed = True
+        self._generation += 1
+        self._identity_verified = False
+        self._binding_complete = False
+        self._remove_save_state()
+        tasks = list(self._bind_tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._unsubscribe_bound()
+        await super().async_will_remove_from_hass()

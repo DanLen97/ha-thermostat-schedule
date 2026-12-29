@@ -20,6 +20,9 @@ async def test_reported_schedule_through_sensor(hass: HomeAssistant, mqtt_mock):
                      if state.attributes.get("model") == "SONOFF TRVZB")
     state = hass.states.get(entity_id)
     assert all(value is None for value in state.attributes["week_schedule"].values())
+    async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/devices",
+        '[{"friendly_name":"fixture","ieee_address":"0x00124b0012345678","definition":{"model":"TRVZB"}}]')
+    await hass.async_block_till_done()
     async_fire_mqtt_message(hass, "zigbee2mqtt/fixture",
         '{"weekly_schedule_monday":"00:00/17 06:00/21.5"}')
     await hass.async_block_till_done()
@@ -43,6 +46,8 @@ async def test_reported_schedule_through_sensor(hass: HomeAssistant, mqtt_mock):
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).state == "unavailable"
     async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/state", '{"state":"online"}')
+    async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/devices",
+        '[{"friendly_name":"fixture","ieee_address":"0x00124b0012345678","definition":{"model":"TRVZB"}}]')
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).state == "ready"
     assert hass.states.get(entity_id).attributes["week_schedule"]["monday"] is not None

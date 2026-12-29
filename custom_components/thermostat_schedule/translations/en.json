@@ -3,20 +3,36 @@
     "step": {
       "user": {
         "title": "Connect a thermostat schedule",
-        "description": "The device must be paired with Zigbee2MQTT. Its reported device metadata is verified before creating the sensor.",
+        "description": "Choose the Zigbee2MQTT base topic. Leave the optional device field empty to discover supported thermostats, or enter an exact friendly name or IEEE address.",
         "data": {
           "base_topic": "Zigbee2MQTT base topic",
-          "friendly_name": "Exact device friendly name"
+          "friendly_name": "Device friendly name or IEEE address (optional)"
+        }
+      },
+      "select_device": {
+        "title": "Select a thermostat",
+        "description": "Choose a discovered supported thermostat or enter its identifier manually.",
+        "data": {
+          "device": "Thermostat"
+        }
+      },
+      "manual": {
+        "title": "Identify a thermostat manually",
+        "description": "Enter its exact friendly name or IEEE address. Zigbee2MQTT must report matching supported device metadata before the integration can be configured.",
+        "data": {
+          "friendly_name": "Device friendly name or IEEE address"
         }
       }
     },
     "error": {
-      "invalid_topic": "Enter valid MQTT topic segments without wildcards.",
+      "invalid_topic": "Enter valid MQTT topic segments without wildcards or empty levels.",
       "mqtt_unavailable": "Set up Home Assistant MQTT first.",
-      "device_not_found": "No uniquely matching supported thermostat was reported by Zigbee2MQTT."
+      "device_not_found": "No uniquely matching supported thermostat was reported by Zigbee2MQTT.",
+      "overlapping_base": "Two Zigbee2MQTT base topics must not be nested within each other. Use distinct nonoverlapping base topics."
     },
     "abort": {
-      "already_configured": "This thermostat is already configured."
+      "already_configured": "This thermostat is already configured for this Zigbee2MQTT instance.",
+      "overlapping_base": "Two Zigbee2MQTT base topics must not be nested within each other."
     }
   }
 }
