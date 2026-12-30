@@ -86,7 +86,7 @@ class Tv02ObservationCodec:
     """Expose named schedule reports and optional reported mode interpretation."""
 
     model = "Tuya TV02-Zigbee / Moes TV01"
-    capabilities = {"min_temperature": 5, "max_temperature": 30, "temperature_step": 0.5,
+    capabilities = {"min_temperature": 5, "max_temperature": 30, "temperature_step": 0.1,
                     "time_step": 10, "min_segments": 1, "max_segments": 10}
 
     @classmethod
@@ -126,7 +126,7 @@ class Tv02ObservationCodec:
             if type(mode) is not str or mode not in _MODES:
                 # A contradictory mode makes both mapping and previous day
                 # observations unknown. Do not mix in that packet's cached data.
-                return ObservationSnapshot(dict.fromkeys(DAYS), {"kind": "days", "status": "invalid", "days": {}})
+                return ObservationSnapshot(dict.fromkeys(DAYS), {"kind": "days", "status": "invalid", "mode_hint": None, "days": {}})
             if old is not None and mode != old_mode:
                 details = {}
                 day_fields = set()
@@ -140,10 +140,9 @@ class Tv02ObservationCodec:
             details[day] = {"status": status, "events": events, "prefix_unknown": False}
 
         observation = {"kind": "days", "status": "invalid" if any(
-            report["status"] == "invalid" for report in details.values()) else "cached", "days": details}
+            report["status"] == "invalid" for report in details.values()) else "cached", "mode_hint": mode, "days": details}
         week = dict.fromkeys(DAYS)
         if mode in _MODES:
-            observation["mode_hint"] = mode
             observation["source_days"] = _source_days(mode)
             if mode == "separate":
                 # Only reported named days in separate mode have a visible

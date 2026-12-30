@@ -140,6 +140,7 @@ def test_tv02_reported_end_boundary_translation_and_single_slot():
     assert detail["days"]["monday"]["status"] == "cached"
     assert detail["source_days"] == {day: day for day in DAYS}
     assert detail["mode_hint"] == "separate"
+    assert codec.capabilities["temperature_step"] == 0.1
 
 
 @pytest.mark.parametrize("retained", [False, True])
@@ -170,7 +171,7 @@ def test_tv02_mode_loss_and_change_never_reuses_previous_data():
     invalid = codec.observe({"working_day": "bogus", "schedule_monday": "24:00/20"},
                             after, retained=False)
     assert invalid.observation["status"] == "invalid"
-    assert "mode_hint" not in invalid.observation and "source_days" not in invalid.observation
+    assert invalid.observation["mode_hint"] is None and "source_days" not in invalid.observation
     assert invalid.observation["days"] == {}
     assert invalid.week_schedule == dict.fromkeys(DAYS)
 
@@ -181,7 +182,7 @@ def test_tv02_optimistic_composite_is_not_report_and_missing_mode_not_active_wee
     assert codec.observe({"schedule": {"week_day": "monday", "schedule": "24:00/20"}}, empty, retained=False) is None
     named = codec.observe({"schedule_monday": "24:00/20"}, empty, retained=True)
     assert named.observation["days"]["monday"]["status"] == "cached"
-    assert "mode_hint" not in named.observation
+    assert named.observation["mode_hint"] is None
     assert named.week_schedule == dict.fromkeys(DAYS)
 
 
