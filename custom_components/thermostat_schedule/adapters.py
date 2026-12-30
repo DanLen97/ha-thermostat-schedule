@@ -7,6 +7,11 @@ import json
 
 from .bosch import BoschAdapter
 from .observation import ObservationCodec
+from .gen2_observation import Gen2ObservationCodec
+from .danfoss_observation import DanfossObservationCodec
+from .passive_tv02 import Tv02ObservationCodec
+from .passive_bht import BhtObservationCodec
+from .aqara_e1 import AqaraE1ObservationCodec
 from .brt import BrtProgramCodec
 from .schedule import DAYS, ScheduleAdapter, SonoffAdapter
 from .silvercrest import SilvercrestAdapter
@@ -105,7 +110,36 @@ _BRT_PROFILE = ModelDefinition("Moes", None, profile_id="brt_100_trv_integer_pro
     contract_revision=1, raw_model_ids=frozenset({"TS0601"}),
     direct_report_keys=frozenset({"programming_mode"}), scope_codec=BrtProgramCodec)
 
+_GEN2_OBSERVATION = ModelDefinition("SONOFF", None, profile_id="sonoff_gen2_observation",
+    contract_revision=1, raw_model_ids=frozenset({"TRV-ZBT", "TRV-ZBL"}),
+    observation_codec=Gen2ObservationCodec)
+_DANFOSS_OBSERVATION = ModelDefinition("Danfoss", None, profile_id="danfoss_ally_observation",
+    contract_revision=1, raw_model_ids=frozenset({"eTRV0100", "eTRV0101", "eTRV0103"}),
+    observation_codec=DanfossObservationCodec)
+_TV02_OBSERVATION = ModelDefinition("Tuya", None, profile_id="tv02_observation",
+    contract_revision=1, raw_model_ids=frozenset({"TS0601"}),
+    observation_codec=Tv02ObservationCodec)
+_BHT_OBSERVATION = ModelDefinition("Moes", None, profile_id="bht_program_observation",
+    contract_revision=1, raw_model_ids=frozenset({"TS0601"}),
+    observation_codec=BhtObservationCodec)
+_AQARA_OBSERVATION = ModelDefinition("Aqara", None, profile_id="aqara_e1_observation",
+    contract_revision=1, raw_model_ids=frozenset({"lumi.airrtc.agl001"}),
+    observation_codec=AqaraE1ObservationCodec)
+
 MODELS: dict[str, ModelDefinition] = {
+    "TRV-ZBT": _GEN2_OBSERVATION,
+    "TRV-ZBL": _GEN2_OBSERVATION,
+    "014G2461": _DANFOSS_OBSERVATION,
+    "TV02-Zigbee": _TV02_OBSERVATION,
+    "TV01-ZB": _TV02_OBSERVATION,
+    "ZTRV-ZX-TV01-MS": _TV02_OBSERVATION,
+    "ZTRV-ZX-TV02": _TV02_OBSERVATION,
+    "HA-08_THERMO": _TV02_OBSERVATION,
+    "TV06": _TV02_OBSERVATION,
+    "ETT-8": _TV02_OBSERVATION,
+    "BHT-002": _BHT_OBSERVATION,
+    "BHT-002/BHT-006": _BHT_OBSERVATION,
+    "SRTS-A01": _AQARA_OBSERVATION,
     "BRT-100-TRV": _BRT_PROFILE,
     "Powerswitch-ZK(W)": _BRT_PROFILE,
     "TRVZB": ModelDefinition("SONOFF", SonoffAdapter),
