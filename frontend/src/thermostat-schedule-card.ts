@@ -1,4 +1,5 @@
 import { css, html, LitElement, nothing, svg } from "lit";
+import { readEventObservation, readDayObservation } from "./readonly-observation";
 import { moveBoundary, setTemperature, insertSegment, deleteSegment } from "./segment-editing";
 import { ThermostatScheduleCardEditor, candidateScheduleEntities, displayOptions, type CardConfig } from "./card-editor";
 import { toggleDay, selectGroup, equivalentPlan, replacePlans, saveChangedDays, type DayGroup, type Drafts, type DayDraft, type DaySaveResult } from "./multi-day";
@@ -204,7 +205,8 @@ export class ThermostatScheduleCard extends LitElement {
   // never clear the pin and a different token requires explicit reselect/reload.
   private boundIdentity?: string;
   private boundScope = false;
-  private boundWriteMode?:"scope"|"day";
+  private boundWriteMode?:"scope"|"day"|"readonly";
+  private boundReadonly = false;
   private writeModeConflict=false;
   private scopeReview?:ScopeReview;
   private scopeAttempt?:ScopeAttempt;
@@ -224,12 +226,14 @@ export class ThermostatScheduleCard extends LitElement {
   private drag?: DragContext;
   private clockTimer?: ReturnType<typeof setTimeout>;
 
+  private get readonlyObservation():boolean { const a=this.state?.attributes; return this.boundReadonly || a?.write_mode==="readonly" || !!a && Object.hasOwn(a,"observation"); }
   private get scoped():boolean { const a=this.state?.attributes; return this.boundScope || a?.write_mode === "scope" || !!a && ["scope_id","scope_program","scope_groups"].some(key=>Object.hasOwn(a,key)); }
   private get chosen(): Day { const day=this._selectedDay ?? currentDay(this.hass); return this.scoped ? groupDay(day) : day; }
   private get visibleDays():readonly Day[]{ return this.scoped ? GROUP_DAYS : DAYS; }
   private observeWriteMode(){
     const attrs=this.state?.attributes;
-    const mode=attrs?.write_mode==="scope" ? "scope" : attrs?.write_mode==="day" || (attrs?.write_mode===undefined && !this.scoped && hasWriteEligibility(attrs)) ? "day" : undefined;
+    if(this.readonlyObservation) this.boundReadonly=true;
+    const mode=attrs?.write_mode==="readonly" ? "readonly" : attrs?.write_mode==="scope" ? "scope" : attrs?.write_mode==="day" || (attrs?.write_mode===undefined && !this.scoped && hasWriteEligibility(attrs)) ? "day" : undefined;
     if(this.scoped) this.boundScope=true;
     if(!mode || !deviceIdentity(attrs)) return;
     if(this.boundWriteMode && this.boundWriteMode!==mode) this.writeModeConflict=true;
@@ -237,7 +241,7 @@ export class ThermostatScheduleCard extends LitElement {
   }
   private scopeReady():boolean {
     const a=this.state?.attributes, operation=a?.save_operation;
-    return !this.writeModeConflict && reportPolicyReady(a) && !!scopeProgram(a) && !!token(a?.scope_epoch) && a?.scope_write_eligible===true
+    return !this.readonlyObservation && !this.writeModeConflict && reportPolicyReady(a) && !!scopeProgram(a) && !!token(a?.scope_epoch) && a?.scope_write_eligible===true
       && Array.isArray(a.write_eligible_days) && a.write_eligible_days.length===0
       && (operation===null || !!scopeOperation(operation))
       && this.state?.state!=="unknown" && this.state?.state!=="unavailable" && this.identityReady();
@@ -247,7 +251,7 @@ export class ThermostatScheduleCard extends LitElement {
     return !!this.boundIdentity && deviceIdentity(this.state?.attributes)===this.boundIdentity;
   }
   private editingReady(): boolean {
-    return this.scoped ? this.scopeReady() : !this.writeModeConflict && reportPolicyReady(this.state?.attributes) && this.identityReady() && (this.state?.attributes.write_mode===undefined || this.state?.attributes.write_mode==="day") && hasWriteEligibility(this.state?.attributes);
+    return !this.readonlyObservation && (this.scoped ? this.scopeReady() : !this.writeModeConflict && reportPolicyReady(this.state?.attributes) && this.identityReady() && (this.state?.attributes.write_mode===undefined || this.state?.attributes.write_mode==="day") && hasWriteEligibility(this.state?.attributes));
   }
   private get scopeBackendPending():boolean { return scopeOperation(this.state?.attributes.save_operation)?.status==="pending"; }
   private get backendPending(): boolean { if(this.scoped) return this.scopeBackendPending; return saveOperation(this.state?.attributes.save_operation)?.status === "pending"; }
@@ -809,7 +813,7 @@ export class ThermostatScheduleCard extends LitElement {
       this._selectedDay = undefined;
       this._selectedInterval=undefined;
       this.boundIdentity=undefined;
-      this.boundScope=false; this.boundWriteMode=undefined; this.writeModeConflict=false;
+      this.boundScope=false; this.boundReadonly=false; this.boundWriteMode=undefined; this.writeModeConflict=false;
       if(this.scopeAttempt) this.clearWatchdog();
       this.scopeAttempt=undefined; this.scopeReview=undefined; this.scopeError=undefined; this.scopeConfirmed=undefined;
       this.batchGeneration++;
@@ -825,7 +829,53 @@ export class ThermostatScheduleCard extends LitElement {
   getCardSize() { return 3; }
   getGridOptions() { return {columns:12, rows:"auto", min_columns:6}; }
 
+  private renderReadonlyObservation() {
+    const locale=this.hass?.language || "en";
+    const german=locale.startsWith("de"), text=(de:string,en:string)=>german?de:en;
+    const state=this.state, options=displayOptions(this._config);
+    const attrs=state?.attributes;
+    const raw=state?.state!=="unavailable" && this.identityReady() && !this.writeModeConflict && attrs?.write_mode==="readonly"
+      && attrs.observation_version_status==="ready" && Array.isArray(attrs.write_eligible_days) && attrs.write_eligible_days.length===0 && attrs.save_operation===null ? attrs.observation : undefined;
+    const observation=readEventObservation(raw), reportedDays=readDayObservation(raw,capabilities(state?.attributes.capabilities));
+    const selectedDay=this._selectedDay ?? currentDay(this.hass), chosen=reportedDays?.source_days?.[selectedDay] ?? selectedDay, selectedReport=reportedDays?.days[chosen];
+    const visibleDays=reportedDays?.source_days ? [...new Set(DAYS.map(day=>reportedDays.source_days![day]))] : DAYS;
+    const groupLabel=(day:Day,long=false)=> reportedDays?.kind==="groups" && day==="monday" ? text("Mo–Fr","Mon–Fri") : label(day,locale,long?"long":"short");
+    const modeLabel=reportedDays?.mode_hint==="mon_sun" ? text("Mo–So","Mon–Sun") : reportedDays?.mode_hint==="mon_fri+sat+sun" ? text("Mo–Fr / Sa / So","Mon–Fri / Sat / Sun") : reportedDays?.mode_hint==="separate" ? text("Einzeltage","Separate days") : text("Unbekannt","Unknown");
+    const graphDays=Object.fromEntries(DAYS.map(day=>[day,reportedDays?.kind==="bank_unverified" || reportedDays?.days[day]?.prefix_unknown ? undefined : reportedDays?.days[day]?.events])) as Record<Day,Segment[]|undefined>;
+    const previewTemps=Object.values(graphDays).flatMap(plan=>plan?.map(segment=>segment.temperature)??[]);
+    const previewLow=previewTemps.length ? Math.floor(Math.min(...previewTemps))-1 : 0, previewHigh=previewTemps.length ? Math.ceil(Math.max(...previewTemps))+1 : 1;
+    const previews=!!(options.show_day_preview && reportedDays && reportedDays.kind!=="bank_unverified");
+    const number=(temperature:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:4}).format(temperature);
+    return html`<ha-card>
+      ${options.show_title || options.show_model ? html`<header class="card-heading">
+        ${options.show_title ? html`<h2 class="card-title">${state?.attributes.friendly_name ?? this._config?.entity ?? text("Zeitplan","Schedule")}</h2>` : nothing}
+        ${options.show_model ? html`<div class="device-model">${typeof state?.attributes.model === "string" ? state.attributes.model : text("Gerätemodell unbekannt","Unknown device model")}</div>` : nothing}
+      </header>` : nothing}
+      <p class="observation-badge" role="status">${text("Nur Lesen","Read-only")}</p>
+      <p class="feedback">${text("Das Bearbeiten dieses Modells ist nicht freigegeben.","Editing is not enabled for this model.")}</p>
+      ${attrs?.observation_version_status==="waiting_for_pinned_bridge" ? html`<p class="feedback">${text("Warte auf die geprüfte Zigbee2MQTT-Bridge-Version (2.14.4 / Konverter 26.139.0).","Waiting for the reviewed Zigbee2MQTT bridge version (2.14.4 / converter 26.139.0).")}</p>` : nothing}
+      ${observation ? html`
+        <p class="freshness">${text("Gemeldet / Cache · nicht unabhängig bestätigt","Reported / cached · not independently verified")}</p>
+        <p class="feedback">${text("Gemeldete Programmtage:","Reported program days:")} ${observation.selected_days.length ? observation.selected_days.map(day=>label(day,locale,"long")).join(", ") : text("Keine gemeldeten Programmtage","No reported member days")}</p>
+        <ol class="reported-events" aria-label=${text("Gemeldete Ereignisse","Reported events")}>${observation.events.map((event,i)=>html`<li class="reported-event">${i+1} · ${minuteLabel(event.start_minute)}${event.day_offset ? text(" (+1 Tag)"," (+1 day)") : ""} · ${number(event.temperature)} °C</li>`)}</ol>
+        <p class="feedback">${text("Tageswechsel aus der Reihenfolge abgeleitet. Die Temperatur des vierten Ereignisses ist gemeldete Metadaten, keine bestätigte wirksame Solltemperatur. Außerhalb der Programmtage unbekannt.","Day offset is derived from reported order. The fourth event’s temperature is reported metadata, not verified effective output. Values outside program member days are unknown.")}</p>
+      ` : reportedDays ? html`
+        <p class="freshness">${text("Gemeldet / Cache · nicht unabhängig bestätigt","Reported / cached · not independently verified")}</p>
+        ${reportedDays.kind==="bank_unverified" ? html`<p class="feedback">${text("Programmzuordnung unbestätigt. Gemeldeter Auswahlhinweis:","Program attribution unverified. Reported selection hint:")} ${reportedDays.bank_hint ?? "–"}</p>` : nothing}
+        ${reportedDays.mode_hint!==undefined ? html`<p class="scope-label">${text("Gemeldeter Modus (unbestätigt):","Reported mode (unverified):")} ${modeLabel}. ${text("Nur tatsächlich benannte Tagesmeldungen; keine Zuordnung zu anderen Tagen.","Only actual named-day reports; no attribution to other days.")}</p>` : reportedDays.kind==="groups" ? html`<p class="scope-label">${text("Gemeldetes gemeinsames Wochenprogramm","Reported shared weekly program")}</p>` : nothing}
+        ${options.show_legend && graphDays[chosen] ? html`<div class="legend" aria-label=${text("Temperaturlegende","Temperature legend")}>${TEMPERATURE_BANDS.map(band=>html`<span title=${band.range}><i aria-hidden="true" style=${"background:"+band.color}></i>${german ? band.de : band.en}</span>`)}</div>` : nothing}
+        ${reportedDays.reason==="clock_invalid" ? html`<p class="feedback" role="status">${text("Ungültige Geräteuhr gemeldet. Zeitplanbeobachtung gesperrt; möglicher Programmverlust, nicht als leer bestätigt.","Invalid device clock reported. Schedule observation blocked; possible program loss, not confirmed empty.")}</p>` : nothing}
+        <div class=${"days"+(previews?" has-previews":"")+(visibleDays.length===3?" scope-days":visibleDays.length===1?" observation-single-day":"")} role="group" aria-label=${text("Gemeldeten Zeitplan auswählen","Choose reported schedule")}>${visibleDays.map(day=>html`<div class=${"day-tile"+(chosen===day?" active-day":"")}><button class="day-chip" type="button" data-day=${day} aria-pressed=${String(chosen===day)} aria-label=${groupLabel(day,true)} @click=${()=>{this._selectedDay=day;}}><span class="day-label">${groupLabel(day)}</span>${previews ? html`<span class="day-preview" aria-hidden="true">${graphDays[day] ? this.miniPreview(graphDays[day]!,previewLow,previewHigh) : html`<span class="preview-unknown">–</span>`}</span>` : nothing}</button></div>`)}</div>
+        ${selectedReport ? (reportedDays.kind!=="bank_unverified" && !selectedReport.prefix_unknown ? html`${this.chart(selectedReport.events,graphDays,groupLabel(chosen,true),locale,undefined,undefined,undefined,undefined,undefined,false)}<ul class="reported-values" aria-label=${text("Gemeldete Werte","Reported values")}>${selectedReport.events.map(event=>html`<li>${minuteLabel(event.start_minute)} · ${number(event.temperature)} °C</li>`)}</ul>` : html`
+          ${selectedReport.prefix_unknown ? html`<p class="feedback">${text("Unbekannt vor","Unknown before")} ${minuteLabel(selectedReport.events[0].start_minute)}</p>` : nothing}
+          <ul class="reported-events">${selectedReport.events.map(event=>html`<li class="reported-event">${minuteLabel(event.start_minute)} · ${number(event.temperature)} °C</li>`)}</ul>
+        `) : html`<p class="empty">${reportedDays.statuses[chosen]==="empty" ? text("Gemeldeter leerer Zeitplan · Solltemperatur unbekannt","Reported empty schedule · heating target unknown") : reportedDays.statuses[chosen]==="invalid" ? text("Ungültiger gemeldeter Zeitplan","Invalid reported schedule") : text("Kein gemeldeter Zeitplan","No reported schedule")}</p>`}
+      ` : html`<p class="empty">${isRecord(raw) && raw.kind==="events" && raw.status==="invalid" ? text("Ungültiger gemeldeter Zeitplan","Invalid reported schedule") : text("Kein gemeldeter Zeitplan","No reported schedule")}</p>`}
+    </ha-card>`;
+  }
+
   protected render() {
+    if(this.readonlyObservation) return this.renderReadonlyObservation();
     const locale = this.hass?.language || "en";
     const options = displayOptions(this._config);
     const german = locale.startsWith("de");
@@ -1119,6 +1169,12 @@ export class ThermostatScheduleCard extends LitElement {
 
     ha-card {padding: 10px 12px 6px; color: var(--primary-text-color, #202124)}
     .days {display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px;}
+    .reported-events {list-style:none;padding:0;margin:6px 0;display:grid;gap:4px;}
+    .reported-event {padding:5px 8px;border:1px solid var(--divider-color,#d7dce0);border-radius:8px;font-size:12px;}
+    .reported-values {display:flex;flex-wrap:wrap;gap:4px;padding:0;list-style:none;margin:4px 0;}
+    .reported-values li {font-size:11px;color:var(--secondary-text-color,#626d79);padding:3px 6px;border:1px solid var(--divider-color,#d7dce0);border-radius:8px;}
+    .days.observation-single-day,.days.observation-single-day.has-previews {grid-template-columns:1fr;}
+    .observation-badge {font-size:12px;font-weight:600;margin:0 0 4px;color:var(--secondary-text-color,#626d79);}
     .scope-label {font-size:11px;color:var(--secondary-text-color,#626d79);margin:0 0 4px;}
     .days.scope-days,.days.scope-days.has-previews {grid-template-columns:repeat(3,minmax(0,1fr));}
     .scope-review {overflow-wrap:anywhere;}
