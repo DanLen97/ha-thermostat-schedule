@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Thermostat-Zeitplan verbinden",
+        "title": "Native Heating Schedule einrichten",
         "description": "Wähle das Zigbee2MQTT-Basistopic. Lasse das optionale Gerätefeld leer, um unterstützte Thermostate zu finden, oder gib den exakten Gerätenamen bzw. die IEEE-Adresse ein.",
         "data": {
           "base_topic": "Zigbee2MQTT-Basistopic",
@@ -10,7 +10,7 @@
           "auto_load_card": "Dashboard-Karte automatisch laden"
         },
         "data_description": {
-          "auto_load_card": "Nur aktivieren, wenn die Thermostat-Schedule-Karte noch nicht als Dashboard-Ressource oder in frontend extra_module_url registriert ist (auch nicht mit Versionszusatz oder in YAML). Das automatische Laden gilt für alle konfigurierten Thermostate und erstellt oder ändert kein Dashboard."
+          "auto_load_card": "Nur aktivieren, wenn die Karte Native Heating Schedule noch nicht als Dashboard-Ressource oder in frontend extra_module_url registriert ist (auch nicht mit Versionszusatz oder in YAML). Das automatische Laden gilt für alle konfigurierten Thermostate und erstellt oder ändert kein Dashboard."
         }
       },
       "select_device": {
