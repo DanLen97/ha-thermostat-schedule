@@ -147,6 +147,11 @@ class ThermostatScheduleSensor(SensorEntity):
         """End the current operation without inventing state."""
         if not self._pending_plan:
             return
+        if status == "error" and self._report_policy is not None:
+            # Guarded profiles depend on the complete native write scope.
+            # An uncertain save or gate loss requires new evidence for every
+            # dependent report, not repeated use of the other old baselines.
+            self._invalidate_write_baselines()
         if self._cancel_timeout:
             self._cancel_timeout()
             self._cancel_timeout = None
@@ -231,6 +236,8 @@ class ThermostatScheduleSensor(SensorEntity):
         def on_timeout(_now):
             if self._save_attempt is attempt:
                 self._cancel_timeout = None
+                if self._report_policy is not None:
+                    self._report_policy.reset()
                 self._finish_save("error", error="Timed out waiting for a matching MQTT report")
 
         self._cancel_timeout = async_call_later(self.hass, SAVE_TIMEOUT, on_timeout)
@@ -240,6 +247,8 @@ class ThermostatScheduleSensor(SensorEntity):
                                          qos=0, retain=False)
         except (Exception, asyncio.CancelledError) as exc:
             if self._save_attempt is attempt:
+                if self._report_policy is not None:
+                    self._report_policy.reset()
                 self._finish_save("error", error="MQTT publish failed")
             if isinstance(exc, asyncio.CancelledError):
                 raise

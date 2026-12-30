@@ -593,3 +593,42 @@ async def test_revoked_attestation_stays_blocked_after_reload_and_valid_info(has
     await report(hass, {"battery": 70})
     await report(hass, week)
     assert hass.states.get(entity_id).attributes["write_eligible_days"] == list(DAYS)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["timeout", "publish_error", "publish_cancelled"])
+async def test_uncertain_save_discards_entire_week_evidence(hass, mqtt_mock, bosch_sensor, hass_admin_user, freezer, failure):
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    _, entity_id = bosch_sensor
+    week = {f"weekly_schedule_{day}": "00:00/17" for day in DAYS}
+    await report(hass, week)
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == list(DAYS)
+    if failure == "timeout":
+        await save(hass, entity_id, hass_admin_user)
+        freezer.tick(timedelta(seconds=31))
+        async_fire_time_changed(hass, dt_util.utcnow())
+        await hass.async_block_till_done()
+    else:
+        error = HomeAssistantError if failure == "publish_error" else asyncio.CancelledError
+        mqtt_mock.async_publish.side_effect = error("Synthetic uncertain MQTT outcome")
+        with pytest.raises(error):
+            await save(hass, entity_id, hass_admin_user)
+        mqtt_mock.async_publish.side_effect = None
+    state = hass.states.get(entity_id).attributes
+    assert state["save_operation"]["status"] == "error"
+    assert state["write_eligible_days"] == []
+    assert state["report_policy_status"] == "waiting_for_schedule_free_telemetry"
+    # The converter may still be queued and publish a late matching readback.
+    week["weekly_schedule_monday"] = "00:00/18.1 07:07/21.3"
+    await report(hass, {"weekly_schedule_monday": week["weekly_schedule_monday"]})
+    assert hass.states.get(entity_id).attributes["save_operation"]["status"] == "error"
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user, request_id="late", day="tuesday")
+    await report(hass, {"battery": 70})
+    await report(hass, {"weekly_schedule_monday": week["weekly_schedule_monday"]})
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+    await report(hass, {key: value for key, value in week.items() if key != "weekly_schedule_monday"})
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == list(DAYS)
+    mqtt_mock.async_publish.assert_called_once()
