@@ -558,3 +558,48 @@ def test_readonly_setup_preserves_approved_branding():
         assert step["user"]["title"] == title
         assert step["user"]["data_description"]["auto_load_card"].startswith(auto_prefix)
         assert step["readonly"]["data"]["confirm_readonly"]
+
+
+@pytest.mark.asyncio
+async def test_transport_reconnect_while_bridge_offline_defers_metadata_refresh(
+        hass, mqtt_mock, mqtt_client_mock, observed_sensor):
+    from homeassistant.components.mqtt.const import MQTT_CONNECTION_STATE
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+    _, entity_id=observed_sensor
+    metadata_topic=f"{BASE}/bridge/devices"
+    info_topic=f"{BASE}/bridge/info"
+    client=mqtt_mock._mock_wraps
+    await client._subscribe_debouncer.async_execute()
+    await deliver(hass,"bridge/devices",[metadata()],retain=True)
+    await deliver(hass,"bridge/info",bridge_info(),retain=True)
+    await deliver(hass,NAME,{"fixture_schedule":True})
+    assert hass.states.get(entity_id).attributes["observation"] is not None
+    await client._subscribe_debouncer.async_execute()
+    calls=[]
+    original=mqtt_client_mock.subscribe.side_effect
+    retained={metadata_topic:json.dumps([metadata()]),info_topic:json.dumps(bridge_info())}
+    def subscribe(topics,qos=0):
+        result=original(topics,qos)
+        names=[topics] if isinstance(topics,str) else [topic for topic,_ in topics]
+        calls.extend(names)
+        for topic in names:
+            if topic in retained:
+                hass.loop.call_soon(async_fire_mqtt_message,hass,topic,retained[topic],0,True)
+        return result
+    mqtt_client_mock.subscribe.side_effect=subscribe
+    await deliver(hass,"bridge/state",{"state":"offline"})
+    async_dispatcher_send(hass,MQTT_CONNECTION_STATE,False)
+    await hass.async_block_till_done()
+    async_dispatcher_send(hass,MQTT_CONNECTION_STATE,True)
+    await hass.async_block_till_done()
+    await client._subscribe_debouncer.async_execute()
+    await hass.async_block_till_done()
+    assert metadata_topic not in calls and info_topic not in calls
+    assert hass.states.get(entity_id).state=="unavailable"
+    await deliver(hass,"bridge/state",{"state":"online"})
+    await client._subscribe_debouncer.async_execute()
+    await hass.async_block_till_done()
+    assert calls.count(metadata_topic)==1 and calls.count(info_topic)==1
+    await deliver(hass,NAME,{"fixture_schedule":True})
+    assert hass.states.get(entity_id).attributes["observation"]["status"]=="cached"
+    mqtt_mock.async_publish.assert_not_called()
