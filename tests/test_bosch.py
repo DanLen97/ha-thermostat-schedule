@@ -239,6 +239,9 @@ async def test_bosch_gate_loss_aborts_pending_and_no_late_confirm(hass, mqtt_moc
     with pytest.raises(HomeAssistantError):
         await save(hass, entity_id, hass_admin_user, request_id="after-loss", day="wednesday")
     await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS if day not in ("monday", "tuesday")})
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+    await report(hass, {"battery": 75})
+    await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS})
     assert hass.states.get(entity_id).attributes["write_eligible_days"] == list(DAYS)
     mqtt_mock.async_publish.assert_called_once()
 
@@ -399,6 +402,23 @@ async def test_old_publish_completion_cannot_finish_reused_request_id(hass, mqtt
     assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
     await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS if day != "sunday"})
     assert hass.states.get(entity_id).attributes["save_operation"]["status"] == "error"
+    await report(hass, {"battery": 75})
+    await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS})
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user, request_id="overlap", day="tuesday")
+    assert publishes == 1
+    first_done.set()
+    if old_publish_error:
+        with pytest.raises(HomeAssistantError):
+            await first
+    else:
+        await first
+    assert hass.states.get(entity_id).attributes["save_operation"]["status"] == "error"
+    await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS})
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+    await report(hass, {"battery": 75})
+    await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS})
     await save(hass, entity_id, hass_admin_user, request_id="B", day="tuesday")
     await report(hass, {"weekly_schedule_tuesday": "00:00/18.1 07:07/21.3"})
     assert hass.states.get(entity_id).attributes["save_operation"]["status"] == "confirmed"
@@ -406,12 +426,6 @@ async def test_old_publish_completion_cannot_finish_reused_request_id(hass, mqtt
     latest = asyncio.create_task(save(hass, entity_id, hass_admin_user, request_id="A"))
     await latest_started.wait()
     await report(hass, {"weekly_schedule_monday": "00:00/18.1 07:07/21.3"})
-    first_done.set()
-    if old_publish_error:
-        with pytest.raises(HomeAssistantError):
-            await first
-    else:
-        await first
     assert hass.states.get(entity_id).attributes["save_operation"]["status"] == "pending"
     latest_done.set()
     await latest
@@ -776,3 +790,43 @@ async def test_conflicting_guarded_availability_json_cannot_keep_eligibility(has
     with pytest.raises(HomeAssistantError):
         await save(hass, entity_id, hass_admin_user)
     mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_reload_during_old_bosch_publish_requires_new_week_evidence(hass, mqtt_mock, bosch_sensor, hass_admin_user):
+    entry, entity_id = bosch_sensor
+    week = {f"weekly_schedule_{day}": "00:00/17" for day in DAYS}
+    await report(hass, week)
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def delayed(*_args, **_kwargs):
+        started.set()
+        await release.wait()
+
+    mqtt_mock.async_publish.side_effect = delayed
+    old = asyncio.create_task(save(hass, entity_id, hass_admin_user, request_id="old-entry"))
+    await started.wait()
+    try:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        async_fire_mqtt_message(hass, f"{BASE}/bridge/devices", json.dumps([metadata()]))
+        await hass.async_block_till_done()
+        await info(hass, verified_info())
+        await report(hass, {"battery": 75})
+        await report(hass, week)
+        assert not old.done()
+        assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+        with pytest.raises(HomeAssistantError):
+            await save(hass, entity_id, hass_admin_user, request_id="overlap")
+        mqtt_mock.async_publish.assert_called_once()
+    finally:
+        release.set()
+        await old
+    await report(hass, week)
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+    await report(hass, {"battery": 75})
+    await report(hass, week)
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == list(DAYS)
+    mqtt_mock.async_publish.side_effect = None
+    await save(hass, entity_id, hass_admin_user, request_id="new-explicit-review")
+    assert mqtt_mock.async_publish.call_count == 2

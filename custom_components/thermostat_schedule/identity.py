@@ -78,6 +78,7 @@ class DeviceRecord:
     profile_id: str | None = None
     contract_revision: int | None = None
     supported: bool = False
+    profile_fingerprint: str | None = None
 
     @property
     def state_topic(self) -> str:
@@ -96,6 +97,7 @@ class _Row:
     profile_id: str | None
     contract_revision: int | None
     supported: bool
+    profile_fingerprint: str | None
 
 
 class DeviceDirectory:
@@ -122,14 +124,16 @@ class DeviceDirectory:
                 definition = item.get("definition")
                 raw_model = definition.get("model") if isinstance(definition, Mapping) else None
                 model = raw_model if isinstance(raw_model, str) and raw_model else None
-                profile_id = revision = None
+                profile_id = revision = fingerprint = None
                 supported = model in self._supported_models
                 if supported and isinstance(supported_models, Mapping):
                     profile = supported_models[model]
                     supported = profile.matches_metadata(item)
                     if supported:
                         profile_id, revision = profile.profile_id, profile.contract_revision
-                rows.append(_Row(ieee, name, model, profile_id, revision, supported))
+                        if profile.scope_codec is not None:
+                            fingerprint = item["manufacturer"]
+                rows.append(_Row(ieee, name, model, profile_id, revision, supported, fingerprint))
 
         # A friendly name resembling another IEEE address can conflict with
         # address-based command routing. Names also claim their data/control
@@ -159,7 +163,8 @@ class DeviceDirectory:
                     or any(len(claims[key]) != 1 for key in row_claims[index])):
                 continue
             records.append(DeviceRecord(DeviceIdentity(base_topic, row.ieee), row.name, row.model,
-                                        row.profile_id, row.contract_revision, row.supported))
+                                        row.profile_id, row.contract_revision, row.supported,
+                                        row.profile_fingerprint))
         self._by_ieee = {record.identity.ieee_address: record for record in records}
         self._by_name = {record.friendly_name: record for record in records}
 
