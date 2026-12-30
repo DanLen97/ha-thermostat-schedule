@@ -1,0 +1,49 @@
+diff --git a/src/lib/legacy.ts b/src/lib/legacy.ts
+--- a/src/lib/legacy.ts
++++ b/src/lib/legacy.ts
+@@ -4823,17 +4823,33 @@
+                 // DP 101 is the floor probe temperature on this firmware, writing a schedule to it is unsafe
+                 throw new Error("Program schedule is not supported by this device");
+             }
+-            if (!meta.state.program) {
+-                logger.warning("Existing program state not set.", "zhc:legacy:tz:moes_bht_002");
+-                return;
+-            }
+-
+-            /* Merge modified value into existing state and send all over in one go */
+-            const newProgram = {
+-                // @ts-expect-error ignore
+-                ...meta.state.program,
+-                ...value,
+-            };
+-
++            // A complete explicit program does not need (and must not read) the state cache.
++            const fields = ["weekdays", "saturday", "sunday"].flatMap((group) =>
++                [1, 2, 3, 4].flatMap((period) => ["hour", "minute", "temperature"].map((part) => `${group}_p${period}_${part}`)),
++            );
++            if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length === 0 ||
++                Object.keys(value).some((field) => !fields.includes(field))) {
++                throw new Error("Invalid program fields");
++            }
++            const complete = fields.every((field) => Object.hasOwn(value, field));
++            let newProgram = value;
++            if (!complete) {
++                const cached = meta.state?.program;
++                if (!cached || typeof cached !== "object" || Array.isArray(cached) ||
++                    !fields.every((field) => Object.hasOwn(cached, field))) {
++                    throw new Error("Partial program requires a complete existing program state");
++                }
++                newProgram = {...cached, ...value};
++            }
++            for (const field of fields) {
++                const item = newProgram[field];
++                if (typeof item !== "number" || !Number.isFinite(item) ||
++                    (field.endsWith("_hour") ? !Number.isInteger(item) || item < 0 || item > 23 :
++                        field.endsWith("_minute") ? !Number.isInteger(item) || item < 0 || item > 59 :
++                            !Number.isInteger(item * 2) || item < 5 || item > 35)) {
++                    throw new Error(`Invalid program field: ${field}`);
++                }
++            }
++
+             const payload = [
+                 Math.floor(newProgram.weekdays_p1_hour),
