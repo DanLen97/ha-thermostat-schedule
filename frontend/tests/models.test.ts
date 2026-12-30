@@ -15,10 +15,10 @@ function fixture(silverOffline = false) {
     states:{
       [silver]: {
         state:silverOffline ? "unavailable" : "ready",
-        attributes: {model:"Lidl Silvercrest 368308_2010", thermostat_schedule:true, capabilities:silverCaps,
+        attributes: {model:"Lidl Silvercrest 368308_2010", thermostat_schedule:true, capabilities:silverCaps, device_identity:"b".repeat(64), write_eligible_days:silverOffline ? [] : ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"],
           ...(silverOffline ? {} : {week_schedule:{monday:day}})},
       },
-      [sonoff]: {state:"ready", attributes:{model:"SONOFF TRVZB", thermostat_schedule:true, capabilities:sonoffCaps, week_schedule:{monday:day}}},
+      [sonoff]: {state:"ready", attributes:{model:"SONOFF TRVZB", thermostat_schedule:true, capabilities:sonoffCaps, week_schedule:{monday:day}, device_identity:"a".repeat(64), write_eligible_days:["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]}},
     },
     callService:vi.fn(async () => {}),
   };

@@ -10,7 +10,7 @@ const monday=[{start_minute:0,temperature:16},{start_minute:360,temperature:20.5
 const tuesday=[{start_minute:0,temperature:18},{start_minute:420,temperature:22}];
 const fixture={
   language:"de",config:{time_zone:"Europe/Vienna"},
-  states:{[entity]:{state:"ready",attributes:{friendly_name:"Arbeitszimmer",model:"SONOFF TRVZB",thermostat_schedule:true,capabilities:caps,week_schedule:{monday,tuesday}}}},
+  states:{[entity]:{state:"ready",attributes:{friendly_name:"Arbeitszimmer",model:"SONOFF TRVZB",thermostat_schedule:true,capabilities:caps,week_schedule:{monday,tuesday},device_identity:"a".repeat(64),write_eligible_days:["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]}}},
   callService:vi.fn(async()=>{})
 };
 async function mount(flags:Partial<CardConfig>={}) {
@@ -40,7 +40,7 @@ describe("compact configurable production card",()=>{
     const {root}=await mount();
     for(const selector of Object.values(optional)) expect(root.querySelector(selector)).toBeNull();
     expect(root.querySelectorAll(".day-chip")).toHaveLength(7);
-    expect(root.querySelectorAll(".day-check")).toHaveLength(7);
+    expect(root.querySelectorAll(".day-check")).toHaveLength(0);
     expect(root.querySelectorAll(".save")).toHaveLength(1);
     expect(root.querySelector("select")).toBeNull();
     expect(root.querySelector(".gear")).toBeNull();
@@ -50,7 +50,10 @@ describe("compact configurable production card",()=>{
   });
 
   it.each(Object.keys(optional) as DisplayOption[])("shows only the enabled optional element %s",async flag=>{
-    const {root}=await mount({[flag]:true});
+    const {card,root}=await mount({[flag]:true});
+    expect(root.querySelector(".quick-selection")).toBeNull();
+    root.querySelector<HTMLButtonElement>(".copy-day")!.click();
+    await card.updateComplete;
     for(const [key,selector] of Object.entries(optional)) {
       if(key===flag) expect(root.querySelector(selector)).not.toBeNull();
       else expect(root.querySelector(selector)).toBeNull();
@@ -58,11 +61,14 @@ describe("compact configurable production card",()=>{
   });
 
   it("shows meaningful title/model, color categories and distinct optional flags",async()=>{
-    const {root}=await mount({show_title:true,show_model:true,show_legend:true,show_quick_selection:true,show_day_preview:true});
+    const {card,root}=await mount({show_title:true,show_model:true,show_legend:true,show_quick_selection:true,show_day_preview:true});
     expect(root.querySelector(".card-title")?.textContent).toContain("Arbeitszimmer");
     expect(root.querySelector(".device-model")?.textContent).toContain("SONOFF TRVZB");
     expect(root.querySelector(".legend")?.textContent).toContain("Absenkung");
     expect(root.querySelector(".legend")?.textContent).toContain("Komfort");
+    expect(root.querySelectorAll(".quick-selection button")).toHaveLength(0);
+    root.querySelector<HTMLButtonElement>(".copy-day")!.click();
+    await card.updateComplete;
     expect(root.querySelectorAll(".quick-selection button")).toHaveLength(3);
     expect(root.querySelectorAll(".day-preview")).toHaveLength(7);
   });
@@ -81,24 +87,27 @@ describe("compact configurable production card",()=>{
     expect(mon.querySelector(".day-chip")?.getAttribute("aria-pressed")).toBe("true");
     expect(root.querySelector(".precision")).toBeNull();
     expect(root.querySelector<HTMLButtonElement>(".save")!.disabled).toBe(true);
-    expect(root.querySelector<HTMLInputElement>('.day-check[data-day="monday"]')!.checked).toBe(false);
-    expect(root.querySelector<HTMLInputElement>('.day-check[data-day="tuesday"]')!.checked).toBe(true);
+    expect(root.querySelector('.day-chip[data-day="tuesday"]')!.getAttribute("aria-pressed")).toBe("false");
+    expect(root.querySelector(".day-check")).toBeNull();
     expect(fixture.callService).not.toHaveBeenCalled();
   });
 
   it("quick selection selects groups independently of the active editor",async()=>{
     const {card,root}=await mount({show_quick_selection:true});
-    const checked=()=>[...root.querySelectorAll<HTMLInputElement>(".day-check")].filter(input=>input.checked).map(input=>input.dataset.day);
+    expect(root.querySelector(".quick-selection")).toBeNull();
+    root.querySelector<HTMLButtonElement>(".copy-day")!.click();
+    await card.updateComplete;
+    const checked=()=>[...root.querySelectorAll<HTMLButtonElement>('.day-chip[data-copy-role="target"][aria-pressed="true"]')].map(button=>button.dataset.day);
     const select=async(group:string)=>{
       root.querySelector<HTMLButtonElement>('.quick-selection button[data-group="'+group+'"]')!.click();
       await card.updateComplete;
     };
     await select("weekdays");
-    expect(checked()).toEqual(["monday","tuesday","wednesday","thursday","friday"]);
+    expect(checked()).toEqual(["monday","wednesday","thursday","friday"]);
     await select("weekend");
     expect(checked()).toEqual(["saturday","sunday"]);
     await select("all");
-    expect(checked()).toHaveLength(7);
+    expect(checked()).toHaveLength(6);
     expect(root.querySelector('.day-chip[data-day="tuesday"]')!.getAttribute("aria-pressed")).toBe("true");
     expect(fixture.callService).not.toHaveBeenCalled();
   });

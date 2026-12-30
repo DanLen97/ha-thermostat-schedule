@@ -12,9 +12,14 @@ from .schedule import DAYS
 
 SAVE_DAY_SCHEMA = vol.Schema({
     vol.Required("entity_id"): cv.entity_id,
+    vol.Required("expected_device_identity"): vol.All(str, vol.Match(r"[0-9a-f]{64}\Z")),
     vol.Required("day"): vol.In(DAYS),
     vol.Required("segments"): list,
     vol.Required("expected"): list,
+    vol.Optional("expected_copy_sources", default=list): vol.All(list, vol.Length(max=6), [{
+        vol.Required("day"): vol.In(DAYS),
+        vol.Required("expected"): list,
+    }]),
     vol.Required("request_id"): vol.All(str, vol.Length(min=1, max=128)),
 })
 
@@ -36,6 +41,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         if sensor is None:
             raise ServiceValidationError("Select an available native schedule sensor")
         await sensor.async_save_day(
-            call.data["day"], call.data["segments"], call.data["expected"], call.data["request_id"])
+            call.data["day"], call.data["segments"], call.data["expected"], call.data["request_id"],
+            call.data["expected_device_identity"], call.data["expected_copy_sources"])
 
     hass.services.async_register(DOMAIN, "save_day", async_save_day, schema=SAVE_DAY_SCHEMA)

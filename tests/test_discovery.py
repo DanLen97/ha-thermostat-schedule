@@ -91,6 +91,7 @@ async def save(hass, entity_id, user, request="test", expected=BASELINE):
     await hass.services.async_call(DOMAIN, "save_day", {
         "entity_id": entity_id, "day": "monday", "segments": TARGET,
         "expected": expected, "request_id": request,
+        "expected_device_identity": hass.states.get(entity_id).attributes["device_identity"],
     }, blocking=True, context=Context(user_id=user.id))
     await hass.async_block_till_done()
 
@@ -383,4 +384,58 @@ async def test_migration_refuses_conflicting_registry_entries_without_mutation(h
     assert devices.async_get_device(identifiers={(DOMAIN,A)}).id == original_device.id
     assert devices.async_get_device(identifiers={(DOMAIN,key)}) is None
     assert not hass.states.async_all("sensor")
+    mqtt_mock.async_publish.assert_not_called()
+
+@pytest.mark.asyncio
+async def test_reused_entity_id_rejects_old_device_identity(hass, mqtt_mock, hass_admin_user):
+    """Identical native schedules are not sufficient proof of the same target."""
+    first_entry, first = await setup_sensor(hass, "site/left", name="bath")
+    await report_devices(hass, "site/left", metadata(A, "bath", "TRVZB"))
+    await report_day(hass, "site/left/bath", 17)
+    old_token = hass.states.get(first).attributes.get("device_identity")
+    assert await hass.config_entries.async_unload(first_entry.entry_id)
+    er.async_get(hass).async_remove(first)
+
+    second_entry, second = await setup_sensor(hass, "site/right", name="bath")
+    assert first == second
+    await report_devices(hass, "site/right", metadata(A, "bath", "TRVZB"))
+    await report_day(hass, "site/right/bath", 17)
+    state = hass.states.get(second)
+    new_token = state.attributes.get("device_identity")
+    assert state.attributes["week_schedule"]["monday"] == BASELINE
+    assert state.attributes["write_eligible_days"] == ["monday"]
+    assert isinstance(old_token, str) and len(old_token) == 64
+    assert isinstance(new_token, str) and len(new_token) == 64 and new_token != old_token
+    service_data = {
+        "entity_id": first, "day": "monday", "segments": TARGET,
+        "expected": BASELINE, "request_id": "replacement",
+        "expected_device_identity": old_token,
+    }
+    with pytest.raises(HomeAssistantError, match="identity"):
+        await hass.services.async_call(DOMAIN, "save_day", service_data, blocking=True,
+            context=Context(user_id=hass_admin_user.id))
+    mqtt_mock.async_publish.assert_not_called()
+    assert hass.states.get(second).attributes["save_operation"] is None
+    await hass.services.async_call(DOMAIN, "save_day", {
+        **service_data, "expected_device_identity": new_token,
+    }, blocking=True, context=Context(user_id=hass_admin_user.id))
+    assert mqtt_mock.async_publish.call_args.args[0] == f"site/right/{A}/set"
+    assert await hass.config_entries.async_unload(second_entry.entry_id)
+
+@pytest.mark.asyncio
+async def test_identity_token_stable_on_rename_reload_and_unavailability(hass, mqtt_mock):
+    entry, entity_id = await setup_sensor(hass)
+    token = hass.states.get(entity_id).attributes.get("device_identity")
+    assert isinstance(token, str) and len(token) == 64
+    await report_devices(hass, BASE, metadata(A, "renamed", "TRVZB"))
+    assert hass.states.get(entity_id).attributes["device_identity"] == token
+    async_fire_mqtt_message(hass, f"{BASE}/renamed/availability", "offline")
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "unavailable"
+    assert hass.states.get(entity_id).attributes["device_identity"] == token
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).attributes["device_identity"] == token
+    assert await hass.config_entries.async_unload(entry.entry_id)
     mqtt_mock.async_publish.assert_not_called()

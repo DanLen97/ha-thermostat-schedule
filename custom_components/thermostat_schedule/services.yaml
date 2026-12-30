@@ -11,6 +11,12 @@ save_day:
           filter:
             - integration: thermostat_schedule
               domain: sensor
+    expected_device_identity:
+      name: Expected device identity
+      description: Exact device_identity attribute captured from the schedule sensor at the start of editing. Never substitute a different sensor identity.
+      required: true
+      selector:
+        text:
     day:
       name: Weekday
       required: true
@@ -34,6 +40,11 @@ save_day:
       name: Expected existing day plan
       description: Last observed normalized plan used to detect conflicting edits.
       required: true
+      selector:
+        object:
+    expected_copy_sources:
+      name: Expected copied source plans
+      description: Optional ordered list of source objects with distinct day and expected (reported segment list). Every source must still be eligible and match its baseline.
       selector:
         object:
     request_id:

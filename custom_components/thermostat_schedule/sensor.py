@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 from homeassistant.components import mqtt
@@ -35,6 +36,9 @@ class ThermostatScheduleSensor(SensorEntity):
         data = entry.data
         self._identity = DeviceIdentity(data[CONF_BASE_TOPIC], data[CONF_IEEE_ADDRESS])
         self._model_id = data.get(CONF_MODEL, DEFAULT_MODEL)
+        # Bind every draft to its actual configuration, not its reusable HA name.
+        identity_tuple = ("v1", entry.entry_id, self._identity.key, self._model_id)
+        self._device_identity = hashlib.sha256(json.dumps(identity_tuple).encode()).hexdigest()
         definition = MODELS[self._model_id]
         name = data[CONF_FRIENDLY_NAME]
         self._friendly_name = name
@@ -80,6 +84,7 @@ class ThermostatScheduleSensor(SensorEntity):
         return {
             **(super().capability_attributes or {}),
             "thermostat_schedule": True,
+            "device_identity": self._device_identity,
             "model": self._schedule.adapter.model,
             "capabilities": self._schedule.adapter.capabilities,
         }
@@ -125,8 +130,10 @@ class ThermostatScheduleSensor(SensorEntity):
             if plan is not None:
                 self._schedule.freshness[day] = "cached"
 
-    async def async_save_day(self, day, segments, expected, request_id):
+    async def async_save_day(self, day, segments, expected, request_id, expected_device_identity, expected_copy_sources):
         """Validate known baseline and identity; send exactly one changed day."""
+        if expected_device_identity != self._device_identity:
+            raise ServiceValidationError("Thermostat device identity changed; reload the card and review the schedule")
         if (not self.available or not self._identity_verified or not self._binding_complete
                 or not mqtt.is_connected(self.hass)):
             raise ServiceValidationError("Thermostat is offline or its MQTT identity is not verified")
@@ -150,6 +157,21 @@ class ThermostatScheduleSensor(SensorEntity):
             raise ServiceValidationError("The reported day changed since editing; review the conflict")
         if current == target:
             raise ServiceValidationError("Schedule is unchanged")
+        # A copied target depends on every upstream reported source baseline,
+        # even if the source's intended plan was a not-yet-saved local draft.
+        seen_sources = {day}
+        for source in expected_copy_sources:
+            source_day = source["day"]
+            if source_day in seen_sources:
+                raise ServiceValidationError("Copy source weekdays must be distinct from each other and the target")
+            seen_sources.add(source_day)
+            try:
+                source_baseline = adapter.normalize_plan(source["expected"], editor_grid=False)
+            except ValueError as exc:
+                raise ServiceValidationError(str(exc)) from exc
+            if (source_day not in self._write_eligible_days
+                    or self._schedule.week[source_day] != source_baseline):
+                raise ServiceValidationError("Copied schedule source changed or is not fresh; review the target draft")
 
         self._pending_plan = target
         self._publish_succeeded = False

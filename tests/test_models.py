@@ -116,6 +116,7 @@ async def test_both_models_coexist_report_and_save_independently(hass, mqtt_mock
         await hass.services.async_call(DOMAIN, "save_day", {
             "entity_id": entity, "day": "monday", "segments": TARGET,
             "expected": BASELINE, "request_id": request_id,
+            "expected_device_identity": hass.states.get(entity).attributes["device_identity"],
         }, blocking=True, context=Context(user_id=hass_admin_user.id))
         await hass.async_block_till_done()
 
@@ -183,6 +184,7 @@ async def test_model_substitution_blocks_write_and_keeps_original_adapter(hass, 
         await hass.services.async_call(DOMAIN, "save_day", {
             "entity_id": entity_id, "day": "monday", "segments": TARGET,
             "expected": BASELINE, "request_id": "wrong-model",
+            "expected_device_identity": state.attributes["device_identity"],
         }, blocking=True, context=Context(user_id=hass_admin_user.id))
     mqtt_mock.async_publish.assert_not_called()
     assert await hass.config_entries.async_unload(entry.entry_id)

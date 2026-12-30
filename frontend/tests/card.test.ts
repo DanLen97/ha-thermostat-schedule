@@ -4,13 +4,15 @@ import "../src/thermostat-schedule-card";
 import type { ThermostatScheduleCard } from "../src/thermostat-schedule-card";
 
 const entity = "sensor.study_schedule";
+const deviceIdentity = "a".repeat(64);
+const eligibleDays = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
 const capabilities = { min_temperature: 4, max_temperature: 35, temperature_step: 0.5, time_step: 15, max_segments: 6 };
 const monday = [{ start_minute: 0, temperature: 16.5 }, { start_minute: 360, temperature: 21 }];
 const tuesday = [{ start_minute: 0, temperature: 18 }, { start_minute: 450, temperature: 22.5 }];
 function hass(schedule: Record<string, unknown>, state = "ready", timezone = "Europe/Vienna") {
   return {
     language: "en", config: { time_zone: timezone },
-    states: { [entity]: { state, attributes: { model: "SONOFF TRVZB", friendly_name: "Study plan", capabilities, week_schedule: schedule } } }
+    states: { [entity]: { state, attributes: { model: "SONOFF TRVZB", friendly_name: "Study plan", capabilities, week_schedule: schedule, device_identity: deviceIdentity, write_eligible_days: state === "unavailable" ? [] : eligibleDays } } }
   };
 }
 async function mount(schedule: Record<string, unknown>, state = "ready", timezone?: string) {
@@ -74,15 +76,16 @@ describe("native schedule card", () => {
     await card.updateComplete;
     expect(callService).toHaveBeenCalledTimes(1);
     expect(callService).toHaveBeenCalledWith("thermostat_schedule", "save_day", {
-      entity_id: entity, day: "tuesday", expected: tuesday,
+      entity_id: entity, day: "tuesday", expected: tuesday, expected_device_identity: deviceIdentity,
       segments: [{start_minute:0, temperature:18}, {start_minute:465,temperature:23}],
       request_id: expect.any(String)
     });
     expect(save().disabled).toBe(true);
     expect(root(card).querySelector(".save-status")?.textContent).toContain("Waiting");
   });
-  async function editable(schedule: Record<string, unknown> = { monday, tuesday }) {
+  async function editable(schedule: Record<string, unknown> = { monday, tuesday }, quickSelection=false) {
     const card = await mount(schedule);
+    if (quickSelection) card.setConfig({entity,show_quick_selection:true});
     const callService = vi.fn(async (_domain: string, _service: string, _data: Record<string, unknown>) => {});
     const report = async (next = schedule, operation: unknown = null, status = "ready") => {
       const current = hass(next,status);
@@ -155,27 +158,35 @@ describe("native schedule card", () => {
   it("adds/deletes selected intervals, indicates count, and prevents deleting the final interval or exceeding max",async()=>{
     const c=await editable({tuesday:[{start_minute:0,temperature:20}]});
     const button=(selector:string)=>root(c.card).querySelector<HTMLButtonElement>(selector)!;
+    expect(button(".remove-interval")).toBeNull();
+    const count=()=>root(c.card).querySelectorAll(".interval-edit").length;
+    expect(count()).toBe(1);
+    await c.choose(0);
     expect(button(".remove-interval").disabled).toBe(true);
-    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("1 / 6");
+    expect(button(".add-interval").title).toContain("1 / 6");
     button(".add-interval").click();
     await c.card.updateComplete;
     expect(c.field("time").value).toBe("12:00");
     expect(c.field("number").value).toBe("20");
-    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("2 / 6");
+    expect(count()).toBe(2);
+    expect(button(".add-interval").title).toContain("2 / 6");
     await c.set("number","22.5");
     expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("22.5");
     for(let i=0;i<4;i++){button(".add-interval").click();await c.card.updateComplete;}
     expect(button(".add-interval").disabled).toBe(true);
-    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("6 / 6");
+    expect(count()).toBe(6);
+    expect(button(".add-interval").title).toContain("6 / 6");
     await c.choose(0);
     button(".remove-interval").click();
     await c.card.updateComplete;
     expect(c.field("time").value).toBe("00:00");
     expect(c.field("number").value).toBe("22.5");
-    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("5 / 6");
+    expect(count()).toBe(5);
+    expect(button(".add-interval").title).toContain("5 / 6");
     expect(c.callService).not.toHaveBeenCalled();
     await c.discard();
-    expect(root(c.card).querySelector(".segment-count")?.textContent).toContain("1 / 6");
+    expect(count()).toBe(1);
+    expect(button(".add-interval")).toBeNull();
   });
 
   it("returning a dragged boundary to its starting point restores the original coordinate",async()=>{
@@ -361,6 +372,8 @@ describe("native schedule card", () => {
     expect(root(c.card).textContent).toContain("Draft for Tuesday");
     dayButtons(c.card)[1].click();
     await c.card.updateComplete;
+    expect(c.field("number")).toBeNull();
+    await c.choose(1);
     expect(c.field("number").value).toBe("24");
     c.save().click();
     await c.card.updateComplete;
@@ -368,39 +381,41 @@ describe("native schedule card", () => {
     expect(c.callService.mock.calls[1][2].request_id).not.toBe(request_id);
   });
 
-  it("checkboxes are independent of navigation and copy dialog cancel leaves all drafts unchanged", async () => {
-    const c = await editable();
-    const check = (day: string) => root(c.card).querySelector<HTMLInputElement>('.day-check[data-day="'+day+'"]')!;
-    expect(check("tuesday").checked).toBe(true);
-    check("monday").click();
-    await c.card.updateComplete;
-    expect(dayButtons(c.card)[1].getAttribute("aria-pressed")).toBe("true");
-    expect(check("monday").checked).toBe(true);
+  it("normal day navigation and copy target taps are separate; finishing without applying leaves drafts unchanged", async () => {
+    const c = await editable({monday,tuesday},true);
+    expect(root(c.card).querySelector(".day-check")).toBeNull();
     dayButtons(c.card)[0].click();
     await c.card.updateComplete;
-    expect(check("tuesday").checked).toBe(true);
+    expect(dayButtons(c.card)[0].getAttribute("aria-pressed")).toBe("true");
     expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("16.5");
-    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
     await c.card.updateComplete;
-    root(c.card).querySelector<HTMLButtonElement>('.copy-group[data-group="all"]')!.click();
+    expect(dayButtons(c.card)[0].getAttribute("data-copy-role")).toBe("source");
+    dayButtons(c.card)[1].click();
     await c.card.updateComplete;
-    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("complete day plan");
-    root(c.card).querySelector<HTMLButtonElement>(".copy-cancel")!.click();
+    expect(dayButtons(c.card)[1].getAttribute("aria-pressed")).toBe("true");
+    expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("16.5");
+    root(c.card).querySelector<HTMLButtonElement>('.quick-selection [data-group="all"]')!.click();
+    await c.card.updateComplete;
+    expect(root(c.card).querySelector(".copy-review")?.textContent).toContain("complete day plan");
+    root(c.card).querySelector<HTMLButtonElement>(".finish-copy")!.click();
     await c.card.updateComplete;
     expect(c.save().disabled).toBe(true);
     expect(c.callService).not.toHaveBeenCalled();
   });
 
-  it("copies only confirmed destinations as local drafts, never changes unknown plans, and discards all unsaved copies", async () => {
-    const c = await editable();
-    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+  it("copies only reviewed destinations as local drafts, never changes unknown plans, and discards all unsaved copies", async () => {
+    const c = await editable({monday,tuesday},true);
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
     await c.card.updateComplete;
-    root(c.card).querySelector<HTMLButtonElement>('.copy-group[data-group="weekdays"]')!.click();
+    root(c.card).querySelector<HTMLButtonElement>('.quick-selection [data-group="weekdays"]')!.click();
     await c.card.updateComplete;
-    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("Wednesday");
+    expect(root(c.card).querySelector(".copy-review")?.textContent).toContain("Wednesday");
     root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
     await c.card.updateComplete;
     expect(c.callService).not.toHaveBeenCalled();
+    root(c.card).querySelector<HTMLButtonElement>(".finish-copy")!.click();
+    await c.card.updateComplete;
     dayButtons(c.card)[0].click();
     await c.card.updateComplete;
     expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("22.5");
@@ -417,16 +432,17 @@ describe("native schedule card", () => {
 
   it("applies selected day edits only after explicit complete replacement confirmation and saves sequentially", async () => {
     const c = await editable({monday,tuesday,wednesday:monday});
-    const check = (day: string) => root(c.card).querySelector<HTMLInputElement>('.day-check[data-day="'+day+'"]')!;
-    check("monday").click();
-    check("wednesday").click();
-    await c.card.updateComplete;
     await c.choose(1);
     await c.set("number","24");
-    root(c.card).querySelector<HTMLButtonElement>(".apply-selected")!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
     await c.card.updateComplete;
-    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("Monday");
-    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("Wednesday");
+    const target = (day: string) => root(c.card).querySelector<HTMLButtonElement>('.day-chip[data-day="'+day+'"]')!;
+    target("monday").click();
+    target("wednesday").click();
+    await c.card.updateComplete;
+    expect(c.save().disabled).toBe(true); // copy needs explicit review and application
+    expect(root(c.card).querySelector(".copy-review")?.textContent).toContain("Monday");
+    expect(root(c.card).querySelector(".copy-review")?.textContent).toContain("Wednesday");
     root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
     await c.card.updateComplete;
     expect(c.callService).not.toHaveBeenCalled();
@@ -450,6 +466,8 @@ describe("native schedule card", () => {
     expect(c.status()).toContain("Error");
     expect(root(c.card).querySelector('.day-chip[data-day="monday"]')?.getAttribute("data-status")).toBe("confirmed");
     expect(root(c.card).querySelector('.day-chip[data-day="wednesday"]')?.getAttribute("data-status")).toBe("draft");
+    root(c.card).querySelector<HTMLButtonElement>(".finish-copy")!.click();
+    await c.card.updateComplete;
     c.save().click();
     await c.card.updateComplete;
     expect(c.callService).toHaveBeenCalledTimes(3);
@@ -465,26 +483,32 @@ describe("native schedule card", () => {
     expect(c.save().disabled).toBe(true);
   });
 
-  it("selected drag edits remain local until applying the complete plan, with cancellation preserving other drafts", async () => {
+  it("selected drag edits remain local until applying the complete plan, with finishing preserving other drafts", async () => {
     const c=await editable();
-    root(c.card).querySelector<HTMLInputElement>('.day-check[data-day="monday"]')!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
+    await c.card.updateComplete;
+    dayButtons(c.card)[0].click();
     await c.card.updateComplete;
     await drag(c,'.boundary-handle[data-index="1"]',20,0);
     const changedTime=c.field("time").value;
     expect(changedTime).not.toBe("07:30");
-    root(c.card).querySelector<HTMLButtonElement>(".apply-selected")!.click();
-    await c.card.updateComplete;
-    root(c.card).querySelector<HTMLButtonElement>(".copy-cancel")!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".finish-copy")!.click();
     await c.card.updateComplete;
     dayButtons(c.card)[0].click();
     await c.card.updateComplete;
     expect(root(c.card).querySelector(".interval-list")?.textContent).toContain("06:00");
     dayButtons(c.card)[1].click();
     await c.card.updateComplete;
+    expect(c.field("time")).toBeNull();
+    await c.choose(1);
     expect(c.field("time").value).toBe(changedTime);
-    root(c.card).querySelector<HTMLButtonElement>(".apply-selected")!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
+    await c.card.updateComplete;
+    dayButtons(c.card)[0].click();
     await c.card.updateComplete;
     root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
+    await c.card.updateComplete;
+    root(c.card).querySelector<HTMLButtonElement>(".finish-copy")!.click();
     await c.card.updateComplete;
     dayButtons(c.card)[0].click();
     await c.card.updateComplete;
@@ -492,16 +516,16 @@ describe("native schedule card", () => {
     expect(c.callService).not.toHaveBeenCalled();
   });
 
-  it("does not apply a copy if the report changed while the confirmation dialog was open", async () => {
+  it("does not apply a copy if the report changed while the copy mode was open", async () => {
     const c=await editable();
-    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
     await c.card.updateComplete;
-    root(c.card).querySelector<HTMLInputElement>('.copy-check[data-day="monday"]')!.click();
+    root(c.card).querySelector<HTMLButtonElement>('.day-chip[data-day="monday"]')!.click();
     await c.card.updateComplete;
     await c.report({monday:[{start_minute:0,temperature:30}],tuesday});
     expect(root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.disabled).toBe(true);
-    expect(root(c.card).querySelector(".copy-dialog")?.textContent).toContain("Schedule changed");
-    root(c.card).querySelector<HTMLButtonElement>(".copy-cancel")!.click();
+    expect(root(c.card).querySelector(".copy-review")?.textContent).toContain("Schedule changed");
+    root(c.card).querySelector<HTMLButtonElement>(".finish-copy")!.click();
     await c.card.updateComplete;
     expect(c.save().disabled).toBe(true);
     expect(c.callService).not.toHaveBeenCalled();
@@ -511,9 +535,9 @@ describe("native schedule card", () => {
     const c=await editable();
     await c.choose(1);
     await c.set("number","24");
-    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
     await c.card.updateComplete;
-    root(c.card).querySelector<HTMLInputElement>('.copy-check[data-day="monday"]')!.click();
+    root(c.card).querySelector<HTMLButtonElement>('.day-chip[data-day="monday"]')!.click();
     await c.card.updateComplete;
     root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
     await c.card.updateComplete;
@@ -531,9 +555,9 @@ describe("native schedule card", () => {
     const c = await editable();
     await c.choose(1);
     await c.set("number","24");
-    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
     await c.card.updateComplete;
-    root(c.card).querySelector<HTMLInputElement>('.copy-check[data-day="monday"]')!.click();
+    root(c.card).querySelector<HTMLButtonElement>('.day-chip[data-day="monday"]')!.click();
     await c.card.updateComplete;
     root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
     await c.card.updateComplete;
@@ -608,9 +632,9 @@ describe("native schedule card", () => {
     const c=await editable();
     await c.choose(1);
     await c.set("number","24");
-    root(c.card).querySelector<HTMLButtonElement>(".copy-days")!.click();
+    root(c.card).querySelector<HTMLButtonElement>(".copy-day")!.click();
     await c.card.updateComplete;
-    root(c.card).querySelector<HTMLInputElement>('.copy-check[data-day="monday"]')!.click();
+    root(c.card).querySelector<HTMLButtonElement>('.day-chip[data-day="monday"]')!.click();
     await c.card.updateComplete;
     root(c.card).querySelector<HTMLButtonElement>(".copy-apply")!.click();
     await c.card.updateComplete;

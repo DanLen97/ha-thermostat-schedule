@@ -11,7 +11,7 @@ const week = {monday,tuesday,sunday:monday};
 const callService = vi.fn(async()=>{});
 function hass(timeZone = "Europe/Vienna") {
   return {language:"en",config:{time_zone:timeZone},
-    states:{[entity]:{state:"ready",attributes:{capabilities,week_schedule:week,thermostat_schedule:true}}},
+    states:{[entity]:{state:"ready",attributes:{capabilities,week_schedule:week,thermostat_schedule:true,device_identity:"a".repeat(64),write_eligible_days:["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]}}},
     callService};
 }
 async function mount(timeZone?:string,showPreviews=true) {
@@ -49,6 +49,10 @@ describe("current-time marker",()=>{
     expect(line.getAttribute("y1")).toBe("10");
     expect(line.getAttribute("y2")).toBe("110");
     expect(line.getAttribute("pointer-events")).toBe("none");
+    const triangle=line.parentElement!.querySelector(".now-triangle")!;
+    expect(triangle.getAttribute("pointer-events")).toBe("none");
+    expect(line.parentElement!.querySelectorAll(".now-triangle")).toHaveLength(1);
+    expect(line.parentElement!.querySelector(".now-tick")).toBeNull();
     expect(line.closest("svg")?.getAttribute("aria-label")).toContain("Current time 12:07");
     expect(card.shadowRoot!.querySelectorAll(".current-time-marker")).toHaveLength(1);
     expect(card.shadowRoot!.querySelector(".day-preview .current-time-marker")).toBeNull();

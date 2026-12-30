@@ -30,8 +30,11 @@ async def schedule_sensor(hass, mqtt_mock):
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 async def save(hass, entity_id, user, **changes):
+    state = hass.states.get(entity_id)
+    identity = state.attributes["device_identity"] if state else "0" * 64
     data = {"entity_id": entity_id, "day": "monday", "segments": TARGET,
-            "expected": BASELINE, "request_id": "test-1", **changes}
+            "expected": BASELINE, "request_id": "test-1",
+            "expected_device_identity": identity, **changes}
     await hass.services.async_call(DOMAIN, "save_day", data, blocking=True,
         context=Context(user_id=user.id) if user else Context())
     await hass.async_block_till_done()
@@ -289,3 +292,77 @@ async def test_initial_retained_report_is_visible_but_waits_for_nonretained_day(
     assert hass.states.get(schedule_sensor).attributes["write_eligible_days"] == ["monday", "wednesday", "friday"]
     await save(hass, schedule_sensor, hass_admin_user, day="friday")
     mqtt_mock.async_publish.assert_called_once()
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changes", [
+    {},
+    {"expected_device_identity": ""},
+    {"expected_device_identity": "A" * 64},
+    {"expected_device_identity": "a" * 63},
+    {"expected_device_identity": "g" * 64},
+    {"expected_device_identity": "a" * 64 + "\n"},
+    {"expected_device_identity": "1" * 64},
+])
+async def test_save_requires_exact_device_identity(hass, mqtt_mock, schedule_sensor, hass_admin_user, changes):
+    import voluptuous as vol
+    with pytest.raises((HomeAssistantError, vol.Invalid)):
+        await hass.services.async_call(DOMAIN, "save_day", {
+            "entity_id": schedule_sensor, "day": "monday", "segments": TARGET,
+            "expected": BASELINE, "request_id": "identity", **changes,
+        }, blocking=True, context=Context(user_id=hass_admin_user.id))
+    mqtt_mock.async_publish.assert_not_called()
+    assert hass.states.get(schedule_sensor).attributes["save_operation"] is None
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changes", [
+    {"sources": ["tuesday"], "reported": "00:00/18"},
+    {"sources": ["tuesday", "wednesday"], "reported": "00:00/17"},
+    {"sources": ["tuesday"], "reported": "00:00/17", "retain": True},
+    {"sources": ["tuesday"], "reported": None},
+    {"sources": ["tuesday", "tuesday"], "reported": "00:00/17"},
+    {"sources": ["monday"], "reported": "00:00/17"},
+])
+async def test_copy_source_must_be_fresh_unchanged_and_distinct(
+    hass, mqtt_mock, schedule_sensor, hass_admin_user, changes,
+):
+    if changes["reported"] is not None:
+        async_fire_mqtt_message(hass, TOPIC, json.dumps({
+            "weekly_schedule_tuesday": changes["reported"]
+        }), retain=changes.get("retain", False))
+        await hass.async_block_till_done()
+    with pytest.raises(HomeAssistantError):
+        await save(hass, schedule_sensor, hass_admin_user,
+            expected_copy_sources=[{"day": day, "expected": BASELINE} for day in changes["sources"]])
+    mqtt_mock.async_publish.assert_not_called()
+    assert hass.states.get(schedule_sensor).attributes["save_operation"] is None
+
+
+@pytest.mark.asyncio
+async def test_copy_with_multiple_fresh_sources_publishes_only_target(
+    hass, mqtt_mock, schedule_sensor, hass_admin_user,
+):
+    async_fire_mqtt_message(hass, TOPIC,
+        '{"weekly_schedule_tuesday":"00:00/17","weekly_schedule_wednesday":"00:00/17"}')
+    await hass.async_block_till_done()
+    await save(hass, schedule_sensor, hass_admin_user, expected_copy_sources=[
+        {"day": "tuesday", "expected": BASELINE},
+        {"day": "wednesday", "expected": BASELINE},
+    ])
+    mqtt_mock.async_publish.assert_called_once()
+    assert json.loads(mqtt_mock.async_publish.call_args.args[1]) == {
+        "weekly_schedule_monday": "00:00/20 06:00/21.5"}
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sources", [
+    [{"day":"tuesday","expected":BASELINE}] * 7,
+    [{"day":"invalid","expected":BASELINE}],
+    [{"day":"tuesday"}],
+    [{"day":"tuesday","expected":BASELINE,"entity_id":"sensor.other"}],
+])
+async def test_copy_source_schema_rejects_malformed_or_arbitrary_routing(
+    hass, mqtt_mock, schedule_sensor, hass_admin_user, sources,
+):
+    import voluptuous as vol
+    with pytest.raises(vol.Invalid):
+        await save(hass, schedule_sensor, hass_admin_user, expected_copy_sources=sources)
+    mqtt_mock.async_publish.assert_not_called()

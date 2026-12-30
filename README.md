@@ -10,10 +10,10 @@
 A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest thermostats. Drag temperature steps and time boundaries, edit exact values, or copy a day's plan across the week.
 
 <p align="center">
-  <a href="images/card-compact.png"><img src="images/card-compact.png" alt="Compact thermostat schedule card with weekday chips, a temperature step graph, interval controls and Save button" width="360"></a>
-  <a href="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded thermostat schedule card with optional title, model, quick selection, legend and weekday graph previews" width="360"></a>
+  <a href="images/card-compact.png"><img src="images/card-compact.png" alt="Compact thermostat schedule card with day navigation chips, daily temperature graph and Copy day action" width="360"></a>
+  <a href="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded thermostat schedule card with optional title, model, legend and weekday graph previews" width="360"></a>
   <br>
-  <sub>Compact editor (default) · Expanded view with all five optional details</sub>
+  <sub>Compact editor (default) · Expanded view with optional display details</sub>
 </p>
 
 <p align="center">
@@ -23,10 +23,17 @@ A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest ther
 </p>
 
 <details>
-<summary>More screenshots: mobile layout and card settings</summary>
+<summary>More screenshots: interval editing, copying, mobile layout and card settings</summary>
 
 <p align="center">
-  <a href="images/card-mobile.png"><img src="images/card-mobile.png" alt="Mobile schedule card with responsive weekday tiles and daily graph" width="210"></a>
+  <a href="images/card-selected.png"><img src="images/card-selected.png" alt="Selected schedule interval with diagonal hatching, emphasized handles and contextual editing controls" width="300"></a>
+  <a href="images/card-copy.png"><img src="images/card-copy.png" alt="Copy day mode with pinned source, checked target day chips and inline full-day replacement review" width="300"></a>
+  <br>
+  <sub>Selected interval · Review and apply a copy as local drafts</sub>
+</p>
+
+<p align="center">
+  <a href="images/card-mobile.png"><img src="images/card-mobile.png" alt="Mobile schedule card with responsive day navigation and daily temperature graph" width="210"></a>
   <br>
   <sub>Responsive mobile layout</sub>
 </p>
@@ -34,7 +41,7 @@ A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest ther
 <p align="center">
   <a href="images/card-editor.png"><img src="images/card-editor.png" alt="Home Assistant card settings with schedule entity selector and five independent display toggles" width="400"></a>
   <br>
-  <sub>Card configuration: five independent optional display settings</sub>
+  <sub>Card configuration: five independent options; quick selection appears in copy mode</sub>
 </p>
 
 </details>
@@ -116,7 +123,7 @@ The integration serves the included JavaScript itself, after its setup is loaded
    - URL: `/thermostat_schedule/thermostat-schedule-card.js`
    - Type: **JavaScript module**
 3. Reload the browser. Edit a dashboard, add a card, find **Thermostat Schedule**, then select the native schedule sensor of the intended thermostat in the card settings. Add a separate card for another thermostat.
-4. The compact card defaults to today's weekday in Home Assistant's configured time zone and the five optional settings are independently configurable, all off by default: card title, device model, legend, weekday/weekend/all quick selection, and read-only graphs in the weekday chips. The main day graph and exact controls edit the schedule; the small previews never edit temperatures. When today's weekday is selected, a subtle vertical marker on the main graph shows the current minute in Home Assistant's configured time zone (falling back to the browser's local time). It updates automatically while the card is open, is hidden for other weekdays and in mini previews, and does not change the schedule or send MQTT commands.
+4. The compact card defaults to today's weekday in Home Assistant's configured time zone and the five optional settings are independently configurable, all off by default: card title, device model, legend, weekday/weekend/all quick selection, and read-only graphs in the weekday chips. Quick-selection shortcuts appear only in Copy day mode when enabled. The main day graph and exact controls edit the schedule; the small previews never edit temperatures. When today's weekday is selected, a subtle, thin solid line with a small triangle at the top marks the current minute on the main graph, without a bottom tick. It uses Home Assistant's configured time zone (falling back to the browser's local time), updates automatically while the card is open, is hidden for other weekdays and in mini previews, and is non-interactive: it never changes the schedule or sends MQTT commands.
 
 Alternatively, configure a manual card in dashboard YAML:
 
@@ -125,17 +132,21 @@ type: custom:thermostat-schedule-card
 entity: sensor.example_native_schedule
 ```
 
-Replace the example entity ID with the actual schedule sensor. If you intentionally manage dashboard resources in YAML, add the same resource URL with `type: module` to your existing `lovelace.resources` configuration and reload resources. Do not use a duplicate `/local/` or `/hacsfiles/` path: this integration serves the URL shown above. If you see a stale card after an update, reload resources and the browser; if needed, append a version query (for example `?v=0.1.0`) to force a fresh browser fetch.
+Replace the example entity ID with the actual schedule sensor. If you intentionally manage dashboard resources in YAML, add the same resource URL with `type: module` to your existing `lovelace.resources` configuration and reload resources. Do not use a duplicate `/local/` or `/hacsfiles/` path: this integration serves the URL shown above. After updating, restart Home Assistant to load the new integration, reload the dashboard resource and refresh the browser. The current backend and card must be updated together. If the expected device identity is missing or incompatible, schedules may still be displayed but saving is blocked. If necessary, change the resource's cache-busting query to a new value (for example `?v=2`) to force a fresh browser fetch. Then review the current schedule again before saving. Do not construct, manually copy, or bypass the identity token to work around a version mismatch.
 
 ## Editing, save and recovery
 
-Click a weekday chip to focus it; select its checkbox to include it in multi-day operations. Use the main chart drag handles or the exact time/temperature controls, and add or delete segments within the model's limit. Copies and edits first create drafts, not MQTT updates. The copy dialog allows individual destinations and weekday/weekend/all shortcuts even when the main card quick-select is hidden. Applying the active day's plan to other selected days asks you to review which whole daily plans will be replaced. Review the changes, then use Save; use Discard to abandon unsaved changes.
+**Edit one day:** Click a weekday chip to navigate; there are no permanent checkboxes or separate multi-select action. Tap a graph interval or its interval chip to select it. A subtle diagonal slate hatch highlights the entire selected interval without thickening the temperature curve. Tap the selected interval again or switch weekdays to clear the selection. Valid graph drag handles remain available; precise time/temperature inputs and contextual add/remove actions appear only when an interval is selected, within the model's limits.
 
-The integration uses Home Assistant's authenticated `thermostat_schedule.save_day` action. Each call validates the exact entity, model, day, edited plan, previously reported baseline and request ID. It sends a non-retained command only for a changed weekday to the verified device's IEEE-address-based `/set` topic. It never writes mode, live setpoint, unrelated days or arbitrary MQTT data. Multi-day saves submit the changed days individually; already-confirmed days are not automatically undone if a later day fails. Review the remaining drafts before explicitly retrying.
+**Copy a day:** Open the single **Copy day** action (German: **Tag kopieren**). The active day and its displayed plan, including any local draft, form the source. It remains pinned while you select other days through integrated chip check marks. If enabled in card settings, the weekday/weekend/all shortcuts appear only in this mode. Review the target days and their full-day replacement inline, then explicitly apply the source plan as local drafts. Finish exits copy mode and clears target selection without discarding the drafts or their reviewed source baselines. If the source loses write eligibility or changes, the copied review is invalidated even if the same schedule later returns. Wait for a fresh eligible source report and explicitly review the copy again before saving.
+
+**Save:** Both editing and applying copies create drafts, not MQTT updates. Review the intended changes before using the explicit Save button. Use Discard to abandon unsaved changes. Neither target selection, interval selection, Apply nor Finish writes a thermostat schedule; only Save does.
+
+The integration uses Home Assistant's authenticated `thermostat_schedule.save_day` action. Each call validates the exact entity, model, day, edited plan, previously reported baseline and request ID. The required `expected_device_identity` must match the schedule sensor's opaque `device_identity` captured when editing starts, so reusing an entity ID for a different thermostat cannot redirect a stale draft. Copies additionally provide `expected_copy_sources`, an optional array of unique non-target `{day, expected}` source baselines: each source must still be write-eligible and match its reported baseline before the target may be saved. Direct edits may omit the array or provide an empty array. After updating the integration, reload the browser card; an older cached card or action without the required identity is rejected without publishing. It sends a non-retained command only for a changed weekday to the verified device's IEEE-address-based `/set` topic. It never writes mode, live setpoint, unrelated days or arbitrary MQTT data. Multi-day saves submit the changed days individually; already-confirmed days are not automatically undone if a later day fails. Review the remaining drafts before explicitly retrying.
 
 Schedules are derived from reported Zigbee2MQTT state; neither supported model has a documented direct native schedule MQTT `/get`. Missing or malformed days stay unknown. First-seen and retained values are cached/unverified; unchanged values accompanying an unrelated later report do not upgrade that evidence. Retained state is display-only: after initial setup, every restart, reconnect or rename, each day requires its own valid explicit non-retained schedule report while the device and bridge are online and the current binding is verified. That may be a Zigbee2MQTT cached value included in a later state message; the integration cannot prove freshness at the physical thermostat. No forced native refresh is supported, and none is attempted. Saving is also blocked if identity, availability, conflicts or write eligibility are unresolved. The sensor exposes `identity_status` and `write_eligible_days` to help diagnose the reason.
 
-A save is confirmed only when publishing succeeds and the backend sees a matching non-retained normalized schedule report. The compact confirmation means **matching MQTT report**, not independent proof that the physical thermostat has stored or executed the plan. Zigbee2MQTT may publish an optimistic echo or cached values. A timeout (30 seconds per day) or mismatch leaves the draft recoverable and is not retried automatically.
+A save is confirmed only when publishing succeeds and the backend sees a matching non-retained normalized schedule report. The compact confirmation means **matching MQTT report**, not independent proof that the physical thermostat has stored or executed the plan. Zigbee2MQTT may publish an optimistic echo or cached values. A timeout (30 seconds per day) or mismatch leaves the draft recoverable and is not retried automatically. A late matching acknowledgement can reconcile only the same unchanged draft when its request ID, weekday, device identity and plan still match; a stale acknowledgement must not overwrite a newer draft or trigger another write.
 
 If a battery-powered device is sleeping, offline, has a low battery, or loses the broker/bridge connection, do not force writes to it. Check its battery/connectivity in the existing Zigbee2MQTT UI, wait for the device to come online, and wait for verified metadata and a new non-retained report of the intended day when required. Re-discovery does not fabricate a plan. If the previous schedule still appears, compare its baseline to the current native data before choosing to retry. Check Home Assistant logs and the Zigbee2MQTT device state if the sensor or card remains unavailable.
 
