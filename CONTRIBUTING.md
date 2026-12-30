@@ -66,9 +66,11 @@ doesn't guarantee writable support. Automated converter fixtures and mocked
 Home Assistant/MQTT tests are not physical hardware tests. A successful
 MQTT publish, optimistic echo or uncorrelated status response is not proof
 of physical storage, preserved unrelated days, or safe recovery. We keep
-unsupported models deferred until the exact contract is established.
+write support deferred until the exact contract is established. Some models
+have [experimental read-only previews](docs/read-only-preview.md); that
+does not establish native write, recovery or storage proof.
 
-Developers should read the [adapter guide](docs/technical-guide.md#extending-the-adapter-interface).
+Developers should read the [adapter guide](docs/development.md#extending-the-adapter-interface).
 Use synthetic fixtures and mocked transport; check exact identity, complete
 round-trip data, actual write scope, invalid/missing state, conflict,
 confirmation and recovery. Hardware claims must distinguish direct report
