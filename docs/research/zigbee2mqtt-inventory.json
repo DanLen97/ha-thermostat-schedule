@@ -45,9 +45,9 @@
       "whole_week_or_custom": 93
     },
     "implementation_status_counts": {
-      "conditional_implemented_development_branch": 1,
+      "conditional_implemented_development_branch": 3,
       "existing_implemented_owner_reported": 2,
-      "not_implemented": 346
+      "not_implemented": 344
     },
     "reviewed_base_definitions": 120,
     "pending_candidate_base_definitions": 0
@@ -1238,7 +1238,7 @@
         "documentation_model": "BRT-100-TRV",
         "kind": "base_definition",
         "status": "excluded_flag_only",
-        "implementation_status": "not_implemented"
+        "implementation_status": "conditional_implemented_development_branch"
       },
       {
         "vendor": "Sibling",
@@ -1246,7 +1246,7 @@
         "documentation_model": "Powerswitch-ZK(W)",
         "kind": "fingerprinted_white_label",
         "status": "excluded_flag_only",
-        "implementation_status": "not_implemented"
+        "implementation_status": "conditional_implemented_development_branch"
       }
     ],
     "Moes::SH4-ZB": [
@@ -34644,7 +34644,7 @@
       "source_sha256": "1b26a049cb34846cdff7ad5511f74fd069f9d091c15559405562a90cfca96997",
       "family": [],
       "status": "excluded_flag_only",
-      "implementation_status": "not_implemented",
+      "implementation_status": "conditional_implemented_development_branch",
       "physical": "not_tested",
       "schedule_evidence": [
         {
@@ -34683,7 +34683,7 @@
       "review_reason": "Only mode/holiday/transition hints; no editable native daily or weekly plan contract found",
       "contract_review": {
         "status": "conditional_integer_only_full_week",
-        "reason": "Actual pinned fake-entity DP101 36-byte roundtrip succeeded only for twelve integer 5-34 C slots (half-degree truncates); no cache dependency. Require four distinct midnight starts/group, exact full-scope CAS and fresh matching complete report; #21 candidate, not runtime support.",
+        "reason": "Actual pinned fake-entity DP101 36-byte roundtrip succeeded only for twelve integer 5-34 C slots (half-degree truncates); no cache dependency. Require four distinct midnight starts/group, exact full-scope CAS and fresh matching complete report. Conditionally implemented on development branch; no hardware test.",
         "audit": "grouped-schedule-audit.md",
         "native": null,
         "source_links": [
@@ -34693,20 +34693,30 @@
         "additional_audits": []
       },
       "native_contract": {
-        "read_report_shape": null,
-        "write_payload": null,
-        "time_grid_minutes": null,
-        "temperature_range_c": null,
-        "temperature_step_c": null,
-        "max_transitions": null,
-        "weekday_grouping": null,
-        "confirmation": null,
-        "error_semantics": null
+        "read_report_shape": "programming_mode: twelve HH:mm/temperature°C records separated by two spaces",
+        "write_payload": "complete programming_mode string; single integration MQTT publish, converter DP101 36 bytes",
+        "time_grid_minutes": 1,
+        "temperature_range_c": [
+          5,
+          34
+        ],
+        "temperature_step_c": 1,
+        "max_transitions": 4,
+        "weekday_grouping": "fixed Mon-Fri, Saturday, Sunday groups; complete twelve-slot atomic program",
+        "confirmation": "matching complete eligible non-retained program report under verified static policy; physical persistence not proven",
+        "error_semantics": "any fractional, missing, malformed, non-midnight, unordered or other nonreversible slot blocks complete program; entire raw baseline and scope epoch must match; failed operation requires fresh evidence and review with no automatic retry or late confirmation",
+        "adapter_policy": "exact BRT and fingerprinted Sibling identity only; Z2M 2.14.4/ZHC 26.139.0, owner attestation, per-device literal filtered_cache programming_mode, retain/optimistic false, schedule-free telemetry barrier and fresh complete valid twelve-slot program; no daily/group copy or implicit mode",
+        "hardware_scope": "automated tests only; no physical BRT/Sibling test",
+        "sources": [
+          "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/moes.ts#L1786-L1845",
+          "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L2037-L2048",
+          "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L4970-L4992",
+          "https://github.com/Koenkk/zigbee2mqtt/tree/11eb3b11ecf942e1668ffefa250dc039734e30c6"
+        ]
       },
       "missing": [
-        "audited exact report/write payloads, limits, grouping, confirmation and error semantics",
-        "synthetic adapter and MQTT fixtures",
-        "physical hardware validation"
+        "physical hardware validation, independent storage/restoration/native execution",
+        "other bridge/converter releases unverified"
       ]
     },
     {
@@ -49956,7 +49966,7 @@
       "source_sha256": "1b26a049cb34846cdff7ad5511f74fd069f9d091c15559405562a90cfca96997",
       "family": [],
       "status": "excluded_flag_only",
-      "implementation_status": "not_implemented",
+      "implementation_status": "conditional_implemented_development_branch",
       "physical": "not_tested",
       "schedule_evidence": [
         {
@@ -49995,7 +50005,7 @@
       "review_reason": "Only mode/holiday/transition hints; no editable native daily or weekly plan contract found",
       "contract_review": {
         "status": "conditional_integer_only_full_week",
-        "reason": "Actual pinned fake-entity DP101 36-byte roundtrip succeeded only for twelve integer 5-34 C slots (half-degree truncates); no cache dependency. Require four distinct midnight starts/group, exact full-scope CAS and fresh matching complete report; #21 candidate, not runtime support.",
+        "reason": "Actual pinned fake-entity DP101 36-byte roundtrip succeeded only for twelve integer 5-34 C slots (half-degree truncates); no cache dependency. Require four distinct midnight starts/group, exact full-scope CAS and fresh matching complete report. Conditionally implemented on development branch; no hardware test.",
         "audit": "grouped-schedule-audit.md",
         "native": null,
         "source_links": [
@@ -50005,20 +50015,30 @@
         "additional_audits": []
       },
       "native_contract": {
-        "read_report_shape": null,
-        "write_payload": null,
-        "time_grid_minutes": null,
-        "temperature_range_c": null,
-        "temperature_step_c": null,
-        "max_transitions": null,
-        "weekday_grouping": null,
-        "confirmation": null,
-        "error_semantics": null
+        "read_report_shape": "programming_mode: twelve HH:mm/temperature°C records separated by two spaces",
+        "write_payload": "complete programming_mode string; single integration MQTT publish, converter DP101 36 bytes",
+        "time_grid_minutes": 1,
+        "temperature_range_c": [
+          5,
+          34
+        ],
+        "temperature_step_c": 1,
+        "max_transitions": 4,
+        "weekday_grouping": "fixed Mon-Fri, Saturday, Sunday groups; complete twelve-slot atomic program",
+        "confirmation": "matching complete eligible non-retained program report under verified static policy; physical persistence not proven",
+        "error_semantics": "any fractional, missing, malformed, non-midnight, unordered or other nonreversible slot blocks complete program; entire raw baseline and scope epoch must match; failed operation requires fresh evidence and review with no automatic retry or late confirmation",
+        "adapter_policy": "exact BRT and fingerprinted Sibling identity only; Z2M 2.14.4/ZHC 26.139.0, owner attestation, per-device literal filtered_cache programming_mode, retain/optimistic false, schedule-free telemetry barrier and fresh complete valid twelve-slot program; no daily/group copy or implicit mode",
+        "hardware_scope": "automated tests only; no physical BRT/Sibling test",
+        "sources": [
+          "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/moes.ts#L1786-L1845",
+          "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L2037-L2048",
+          "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L4970-L4992",
+          "https://github.com/Koenkk/zigbee2mqtt/tree/11eb3b11ecf942e1668ffefa250dc039734e30c6"
+        ]
       },
       "missing": [
-        "audited exact report/write payloads, limits, grouping, confirmation and error semantics",
-        "synthetic adapter and MQTT fixtures",
-        "physical hardware validation"
+        "physical hardware validation, independent storage/restoration/native execution",
+        "other bridge/converter releases unverified"
       ]
     },
     {

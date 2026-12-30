@@ -545,7 +545,7 @@
   ],
   "Moes::BRT-100-TRV": [
     "conditional_integer_only_full_week",
-    "Actual pinned fake-entity DP101 36-byte roundtrip succeeded only for twelve integer 5-34 C slots (half-degree truncates); no cache dependency. Require four distinct midnight starts/group, exact full-scope CAS and fresh matching complete report; #21 candidate, not runtime support.",
+    "Actual pinned fake-entity DP101 36-byte roundtrip succeeded only for twelve integer 5-34 C slots (half-degree truncates); no cache dependency. Require four distinct midnight starts/group, exact full-scope CAS and fresh matching complete report. Conditionally implemented on development branch; no hardware test.",
     "grouped-schedule-audit.md",
     null,
     [
