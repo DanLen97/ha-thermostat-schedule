@@ -27,6 +27,40 @@ interface DragContext {
   previousDraft?: Draft; previousConfirmation?: Confirmation; previousSelected?: number;
   low: number; high: number; graph: SVGSVGElement; moved: boolean;
 }
+const SCOPE_GROUPS = {weekdays:["monday","tuesday","wednesday","thursday","friday"],saturday:["saturday"],sunday:["sunday"]} as const;
+type ScopeGroup = keyof typeof SCOPE_GROUPS;
+const GROUP_IDS = Object.keys(SCOPE_GROUPS) as ScopeGroup[];
+const GROUP_DAYS: Day[] = ["monday","saturday","sunday"];
+type ScopeProgram = Record<ScopeGroup, Segment[]>;
+interface ScopeReview {epoch:string;baseline:ScopeProgram;stale:boolean}
+interface ScopeAttempt {requestId:string;entity:string;identity:string;desired:ScopeProgram}
+interface ScopeOperation {request_id:string;scope_id:"program";status:"pending"|"confirmed"|"error";evidence?:string;error?:string}
+function scopeOperation(value:unknown):ScopeOperation|undefined { return isRecord(value) && value.scope_id==="program" && typeof value.request_id==="string" && ["pending","confirmed","error"].includes(String(value.status)) ? value as unknown as ScopeOperation : undefined; }
+function groupFor(day: Day): ScopeGroup { return day==="saturday" || day==="sunday" ? day : "weekdays"; }
+function groupDay(day: Day): Day { return groupFor(day)==="weekdays" ? "monday" : day; }
+function token(value:unknown): string|undefined { return typeof value==="string" && /^[0-9a-f]{64}$/.test(value) ? value : undefined; }
+function exactPlan(a?: readonly Segment[],b?: readonly Segment[]): boolean {
+  return !!a && !!b && a.length===b.length && a.every((s,i)=>s.start_minute===b[i].start_minute && s.temperature===b[i].temperature);
+}
+function exactProgram(a?:ScopeProgram,b?:ScopeProgram):boolean {
+  return !!a && !!b && GROUP_IDS.every(g=>exactPlan(a[g],b[g]));
+}
+function scopeProgram(attrs?:Attributes):ScopeProgram|undefined {
+  const limits=capabilities(attrs?.capabilities), raw=attrs?.scope_program, groups=attrs?.scope_groups;
+  if (attrs?.write_mode!=="scope" || attrs.scope_id!=="program" || !limits || limits.min_temperature!==5 || limits.max_temperature!==35
+    || limits.time_step!==1 || limits.temperature_step!==.5 || limits.max_segments!==4 || !isRecord(attrs.capabilities) || attrs.capabilities.min_segments!==4
+    || !isRecord(groups) || Object.keys(groups).length!==3 || !isRecord(raw) || Object.keys(raw).length!==3) return undefined;
+  const output={} as ScopeProgram;
+  for(const g of GROUP_IDS){
+    const members=groups[g];
+    if(!Array.isArray(members) || members.length!==SCOPE_GROUPS[g].length || !members.every((v,i)=>v===SCOPE_GROUPS[g][i])) return undefined;
+    const plan=readPlan(raw[g],limits);
+    if(!plan || plan.length!==4 || plan.some(s=>s.temperature*2!==Math.round(s.temperature*2))) return undefined;
+    output[g]=plan;
+  }
+  return output;
+}
+
 const SAVE_TIMEOUT_MS = 45000;
 let nextHatchId = 0;
 const samePlan = equivalentPlan;
@@ -137,6 +171,8 @@ export class ThermostatScheduleCard extends LitElement {
   set hass(value: HomeAssistant | undefined) {
     const previous=this._hass;
     this._hass=value;
+    this.observeWriteMode();
+    if(this.scoped) this.observeScope();
     // Lit can coalesce state assignments into one render. Record every
     // observed readiness loss immediately; full report/ack review still
     // happens in willUpdate so a valid own confirmation can rebase safely.
@@ -149,6 +185,13 @@ export class ThermostatScheduleCard extends LitElement {
   // Pin the first verified binding for this configured card. Missing attrs
   // never clear the pin and a different token requires explicit reselect/reload.
   private boundIdentity?: string;
+  private boundScope = false;
+  private boundWriteMode?:"scope"|"day";
+  private writeModeConflict=false;
+  private scopeReview?:ScopeReview;
+  private scopeAttempt?:ScopeAttempt;
+  private scopeError?:string;
+  private scopeConfirmed?:ScopeProgram;
   private readonly hatchId = "thermostat-schedule-hatch-"+(++nextHatchId);
   private _drafts: CardDrafts = {};
   private _confirmations: Partial<Record<Day,Confirmation>> = {};
@@ -163,16 +206,35 @@ export class ThermostatScheduleCard extends LitElement {
   private drag?: DragContext;
   private clockTimer?: ReturnType<typeof setTimeout>;
 
-  private get chosen(): Day { return this._selectedDay ?? currentDay(this.hass); }
+  private get scoped():boolean { const a=this.state?.attributes; return this.boundScope || a?.write_mode === "scope" || !!a && ["scope_id","scope_program","scope_groups"].some(key=>Object.hasOwn(a,key)); }
+  private get chosen(): Day { const day=this._selectedDay ?? currentDay(this.hass); return this.scoped ? groupDay(day) : day; }
+  private get visibleDays():readonly Day[]{ return this.scoped ? GROUP_DAYS : DAYS; }
+  private observeWriteMode(){
+    const attrs=this.state?.attributes;
+    const mode=attrs?.write_mode==="scope" ? "scope" : attrs?.write_mode==="day" || (attrs?.write_mode===undefined && !this.scoped && hasWriteEligibility(attrs)) ? "day" : undefined;
+    if(this.scoped) this.boundScope=true;
+    if(!mode || !deviceIdentity(attrs)) return;
+    if(this.boundWriteMode && this.boundWriteMode!==mode) this.writeModeConflict=true;
+    else this.boundWriteMode=mode;
+  }
+  private scopeReady():boolean {
+    const a=this.state?.attributes, operation=a?.save_operation;
+    return !this.writeModeConflict && !!scopeProgram(a) && !!token(a?.scope_epoch) && a?.scope_write_eligible===true
+      && Array.isArray(a.write_eligible_days) && a.write_eligible_days.length===0
+      && (operation===null || !!scopeOperation(operation))
+      && this.state?.state!=="unknown" && this.state?.state!=="unavailable" && this.identityReady();
+  }
   private get state(): EntityState | undefined { return this._config ? this.hass?.states[this._config.entity] : undefined; }
   private identityReady(): boolean {
     return !!this.boundIdentity && deviceIdentity(this.state?.attributes)===this.boundIdentity;
   }
   private editingReady(): boolean {
-    return this.identityReady() && hasWriteEligibility(this.state?.attributes);
+    return this.scoped ? this.scopeReady() : !this.writeModeConflict && this.identityReady() && (this.state?.attributes.write_mode===undefined || this.state?.attributes.write_mode==="day") && hasWriteEligibility(this.state?.attributes);
   }
-  private get backendPending(): boolean { return saveOperation(this.state?.attributes.save_operation)?.status === "pending"; }
+  private get scopeBackendPending():boolean { return scopeOperation(this.state?.attributes.save_operation)?.status==="pending"; }
+  private get backendPending(): boolean { if(this.scoped) return this.scopeBackendPending; return saveOperation(this.state?.attributes.save_operation)?.status === "pending"; }
   private get busy(): boolean {
+    if(this.scoped) return !!this.scopeAttempt || (this.scopeBackendPending && !this.scopeError);
     const operation = saveOperation(this.state?.attributes.save_operation);
     const abandoned = operation?.request_id === this.abandonedPending?.requestId && operation?.day === this.abandonedPending?.day
       && this.abandonedPending?.identity===deviceIdentity(this.state?.attributes);
@@ -180,6 +242,7 @@ export class ThermostatScheduleCard extends LitElement {
   }
   private report(day: Day): Segment[] | undefined {
     const state = this.state;
+    if(this.scoped) return state?.state!=="unavailable" ? scopeProgram(state?.attributes)?.[groupFor(day)] : undefined;
     const week = state?.attributes.week_schedule;
     return state?.state !== "unavailable" && isRecord(week) ? readPlan(week[day], capabilities(state?.attributes.capabilities)) : undefined;
   }
@@ -200,6 +263,7 @@ export class ThermostatScheduleCard extends LitElement {
     this.watchdog = undefined;
   }
   protected willUpdate() {
+    this.observeWriteMode();
     const identity=deviceIdentity(this.state?.attributes);
     if (!this.boundIdentity && identity) this.boundIdentity=identity;
     // Resolve the initial day once per configured card, not on subsequent HA updates.
@@ -208,9 +272,10 @@ export class ThermostatScheduleCard extends LitElement {
       const reported = this.report(this.drag.day);
       const limits = capabilities(this.state?.attributes.capabilities);
       if (!this.canMutate(this.drag.day) || !reported || !limits?.time_step || !limits.temperature_step
-          || !samePlan(reported,this.drag.reported)) this.finishDrag(undefined,true);
+          || !(this.scoped ? exactPlan(reported,this.drag.reported) : samePlan(reported,this.drag.reported))) this.finishDrag(undefined,true);
     }
-    try { this.reconcileSave(identity); } finally { this.invalidateCopyReviews(); }
+    if(this.scoped){ this.reconcileScope(); this.observeScope(); }
+    else try { this.reconcileSave(identity); } finally { this.invalidateCopyReviews(); }
   }
   private reconcileSave(identity?: string) {
     const pending = this.pending;
@@ -282,6 +347,7 @@ export class ThermostatScheduleCard extends LitElement {
     this.ownerDocument.removeEventListener("visibilitychange",this.refreshClock);
     if (this.drag) this.finishDrag(undefined,true);
     if (this.pending) this.fail(this.pending.requestId,"Card disconnected");
+    if(this.scopeAttempt) this.failScope(this.scopeAttempt.requestId,"Card disconnected");
     super.disconnectedCallback();
   }
   private settle(requestId: string, result: DaySaveResult) {
@@ -324,12 +390,16 @@ export class ThermostatScheduleCard extends LitElement {
     this._selectedInterval=this._selectedInterval===index ? undefined : index;
   }
   private draftFor(day: Day, reported: Segment[]): Draft {
+    if(this.scoped && !this.scopeReview){
+      const baseline=scopeProgram(this.state?.attributes), epoch=token(this.state?.attributes.scope_epoch);
+      if(baseline && epoch) this.scopeReview={baseline,epoch,stale:false};
+    }
     return this._drafts[day] ?? {day,identity:this.boundIdentity!,baseline:reported.map(s=>({...s})),fields:fieldsFor(reported),phase:"draft"};
   }
   private canMutate(day: Day) {
     const state = this.state;
     return !!state && state.state !== "unavailable" && !!this.hass?.callService
-      && day === this.chosen && !this.busy && this.editingReady()
+      && day === this.chosen && !this.busy && this.editingReady() && (!this.scoped || !this.scopeReview?.stale)
       && (!this._drafts[day] || this._drafts[day]!.identity===this.boundIdentity);
   }
   private replaceDraftPlan(day: Day, reported: Segment[], plan: Segment[], selected: number) {
@@ -401,14 +471,15 @@ export class ThermostatScheduleCard extends LitElement {
     if (this.busy) return;
     if (this.drag) this.finishDrag();
     this._drafts = {};
+    this.scopeReview=undefined; this.scopeError=undefined; this.scopeConfirmed=undefined;
     this._confirmations = {};
     this._copyMode = undefined;
     this._selectedInterval=undefined;
   }
   private draftChanges(): Day[] {
-    return DAYS.filter(day => {
+    return this.visibleDays.filter(day => {
       const draft = this._drafts[day];
-      return !!draft && !samePlan(draftPlan(draft),draft.baseline);
+      return !!draft && !(this.scoped ? exactPlan(draftPlan(draft),draft.baseline) : samePlan(draftPlan(draft),draft.baseline));
     });
   }
   /** Losing the reviewed source report's freshness/identity is a latched
@@ -582,6 +653,7 @@ export class ThermostatScheduleCard extends LitElement {
     });
   }
   private async save() {
+    if(this.scoped) {this.saveScope(); return;}
     const entity = this._config?.entity, identity=this.boundIdentity;
     if (this.drag || this.busy || !this.copyReadyForSave() || !entity || !identity || !this.editingReady()) return;
     const drafts = this.validatedBatch();
@@ -600,6 +672,95 @@ export class ThermostatScheduleCard extends LitElement {
     this._batch = false;
   }
 
+  private observeScope() {
+    const review=this.scopeReview;
+    if(this.scopeAttempt && !this.scopeReady()){
+      if(review) review.stale=true;
+      this.failScope(this.scopeAttempt.requestId,this.hass?.language?.startsWith("de")?"Programm oder Geräteidentität nicht mehr verfügbar":"Program or device identity no longer available");
+    }
+    if(!review || this.scopeAttempt) return;
+    if(!this.draftChanges().length && !this.drag){this.scopeReview=undefined;return;}
+    if(!this.scopeReady() || token(this.state?.attributes.scope_epoch)!==review.epoch || !exactProgram(scopeProgram(this.state?.attributes),review.baseline)) review.stale=true;
+  }
+  private scopeDesired(base?:ScopeProgram):ScopeProgram|undefined {
+    if(!base) return undefined;
+    const limits=capabilities(this.state?.attributes.capabilities), desired={} as ScopeProgram;
+    for(const day of GROUP_DAYS){
+      const group=groupFor(day), draft=this._drafts[day];
+      const changed=!!draft && !exactPlan(draftPlan(draft),draft.baseline);
+      if(changed && (!isValidDraft(draft!,limits) || draft!.identity!==this.boundIdentity || draftPlan(draft!)!.length!==4)) return undefined;
+      desired[group]=changed ? draftPlan(draft!)! : base[group].map(s=>({...s}));
+    }
+    return desired;
+  }
+  private scopeValidated():{review:ScopeReview;desired:ScopeProgram}|undefined {
+    const review=this.scopeReview;
+    if(!review || review.stale || !this.scopeReady() || this.scopeBackendPending || !this.hass?.callService || !this.draftChanges().length
+      || token(this.state?.attributes.scope_epoch)!==review.epoch || !exactProgram(scopeProgram(this.state?.attributes),review.baseline)) return undefined;
+    const desired=this.scopeDesired(review.baseline);
+    return desired && !exactProgram(desired,review.baseline) ? {review,desired} : undefined;
+  }
+  private reviewScope(displayedBaseline:ScopeProgram|undefined, displayedEpoch:string|undefined) {
+    const old=this.scopeReview, baseline=scopeProgram(this.state?.attributes), epoch=token(this.state?.attributes.scope_epoch);
+    if(!exactProgram(displayedBaseline,baseline) || displayedEpoch!==epoch) return;
+    if(!old?.stale || !baseline || !epoch || !this.scopeReady() || this.busy || this.scopeBackendPending || this.drag || !this.scopeDesired(baseline)) return;
+    const changed=this.draftChanges();
+    const next:CardDrafts={};
+    for(const day of changed){
+      const draft=this._drafts[day]!;
+      if(!exactPlan(draftPlan(draft),baseline[groupFor(day)])) next[day]={...draft,baseline:baseline[groupFor(day)],phase:"draft",error:undefined};
+    }
+    this._drafts=next;
+    this.scopeReview={epoch,baseline,stale:false};
+    this.scopeError=undefined;
+    this.scopeConfirmed=undefined;
+    this.requestUpdate();
+  }
+  private failScope(requestId:string,message:string) {
+    if(this.scopeAttempt?.requestId!==requestId) return;
+    this.scopeAttempt=undefined;
+    this.clearWatchdog();
+    this.scopeError=message;
+    this.observeScope();
+    this.requestUpdate();
+  }
+  private reconcileScope() {
+    const attempt=this.scopeAttempt;
+    if(!attempt) return;
+    if(this._config?.entity!==attempt.entity || deviceIdentity(this.state?.attributes)!==attempt.identity){
+      this.failScope(attempt.requestId,this.hass?.language?.startsWith("de")?"Geräteidentität geändert oder nicht verfügbar":"Device identity changed or unavailable");
+      return;
+    }
+    const op=scopeOperation(this.state?.attributes.save_operation);
+    if(!op || op.request_id!==attempt.requestId) return;
+    if(op.status==="error"){ this.failScope(attempt.requestId,op.error??"Save failed"); return; }
+    if(op.status==="confirmed" && op.evidence==="mqtt_report" && exactProgram(scopeProgram(this.state?.attributes),attempt.desired)){
+      this.scopeAttempt=undefined;
+      this.clearWatchdog();
+      this._drafts={};
+      this.scopeReview=undefined;
+      this.scopeError=undefined;
+      this.scopeConfirmed=attempt.desired;
+    }
+  }
+  private saveScope() {
+    if(this.drag || this.busy || !this.isConnected || !this._config || !this.boundIdentity) return;
+    const valid=this.scopeValidated();
+    if(!valid) return;
+    const {review,desired}=valid;
+    const entity=this._config.entity, identity=this.boundIdentity;
+    const requestId=globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+    this.scopeAttempt={requestId,entity,identity,desired};
+    this.scopeError=undefined;
+    this.scopeConfirmed=undefined;
+    this.watchdog=setTimeout(()=>this.failScope(requestId,this.hass?.language?.startsWith("de")?"Keine Bestätigung erhalten. Zeitplan überprüfen.":"No confirmation received. Check the reported schedule."),SAVE_TIMEOUT_MS);
+    this.requestUpdate();
+    try {
+      this.hass!.callService!("thermostat_schedule","save_scope",{entity_id:entity,expected_device_identity:identity,scope_id:"program",expected_scope_epoch:review.epoch,expected:review.baseline,desired,request_id:requestId})
+        .catch(error=>this.failScope(requestId,error instanceof Error?error.message:String(error)));
+    } catch(error) { this.failScope(requestId,error instanceof Error?error.message:String(error)); }
+  }
+
   static getConfigElement() { return document.createElement("thermostat-schedule-card-editor"); }
   static getStubConfig(hass?: HomeAssistant, _entities?: string[], _fallback?: string[]): CardConfig {
     return {entity:candidateScheduleEntities(hass)[0] ?? ""};
@@ -612,6 +773,9 @@ export class ThermostatScheduleCard extends LitElement {
       this._selectedDay = undefined;
       this._selectedInterval=undefined;
       this.boundIdentity=undefined;
+      this.boundScope=false; this.boundWriteMode=undefined; this.writeModeConflict=false;
+      if(this.scopeAttempt) this.clearWatchdog();
+      this.scopeAttempt=undefined; this.scopeReview=undefined; this.scopeError=undefined; this.scopeConfirmed=undefined;
       this.batchGeneration++;
       if (this.pending) this.fail(this.pending.requestId,"Device changed");
       this.abandonedPending = undefined;
@@ -631,7 +795,7 @@ export class ThermostatScheduleCard extends LitElement {
     const german = locale.startsWith("de");
     const chosen = this.chosen;
     const now = currentTime(this.hass);
-    const currentMinute = chosen === now.day ? now.minute : undefined;
+    const currentMinute = chosen === (this.scoped ? groupDay(now.day) : now.day) ? now.minute : undefined;
     const state = this.state;
     const unavailable = !state || state.state === "unavailable";
     const limits = capabilities(state?.attributes.capabilities);
@@ -641,15 +805,15 @@ export class ThermostatScheduleCard extends LitElement {
     const proposed = active && draftPlan(active);
     const plan = reported ? (active && readPlan(proposed, limits) || reported) : undefined;
     const busy = this.busy;
-    const conflict = !!active && !!reported && !samePlan(reported, active.baseline) && active.phase !== "pending";
+    const conflict = !this.scoped && !!active && !!reported && !samePlan(reported, active.baseline) && active.phase !== "pending";
     const valid = !!active && isValidDraft(active, limits);
     const changed = this.draftChanges();
     const pendingDrafts = DAYS.filter(day=>this._drafts[day]);
-    const conflictDays = changed.filter(day=>!samePlan(days[day],this._drafts[day]?.baseline));
-    const staleCopies = this.editingReady() ? changed.filter(day=>!this.copyProvenanceValid(day)) : [];
-    const ineligibleDays = changed.filter(day=>!writeEligible(state?.attributes,day));
+    const conflictDays = this.scoped ? [] : changed.filter(day=>!samePlan(days[day],this._drafts[day]?.baseline));
+    const staleCopies = !this.scoped && this.editingReady() ? changed.filter(day=>!this.copyProvenanceValid(day)) : [];
+    const ineligibleDays = this.scoped ? [] : changed.filter(day=>!writeEligible(state?.attributes,day));
     const invalidDays = changed.filter(day=>!isValidDraft(this._drafts[day]!,limits));
-    const canEdit = !!reported && !busy && this.editingReady() && (!active || active.identity===this.boundIdentity) && !!limits?.time_step && !!limits.temperature_step && !!this.hass?.callService;
+    const canEdit = !!reported && !busy && this.editingReady() && (!this.scoped || !this.scopeReview?.stale) && (!active || active.identity===this.boundIdentity) && !!limits?.time_step && !!limits.temperature_step && !!this.hass?.callService;
     const editablePlan = active ? readPlan(proposed,limits) : reported;
     const fields = active?.fields ?? (reported ? fieldsFor(reported) : []);
     const selected = this._selectedInterval!==undefined && fields[this._selectedInterval] ? this._selectedInterval : undefined;
@@ -657,18 +821,19 @@ export class ThermostatScheduleCard extends LitElement {
     const canManipulate = canEdit && !!editablePlan && !!limits;
     const added = canManipulate && selected!==undefined && !this.drag ? insertSegment(editablePlan!,selected,limits!) : undefined;
     const removed = canManipulate && selected!==undefined && !this.drag ? deleteSegment(editablePlan!,selected,limits!) : undefined;
-    const eligible = writeEligible(state?.attributes,chosen);
-    const canSave = !this.drag && !busy && this.copyReadyForSave() && !!this.validatedBatch();
-    const confirmed = !!this._confirmations[chosen] && samePlan(reported,this._confirmations[chosen]?.plan);
+    const eligible = this.scoped ? this.scopeReady() : writeEligible(state?.attributes,chosen);
+    const canSave = !this.drag && !busy && (this.scoped ? !!this.scopeValidated() : this.copyReadyForSave() && !!this.validatedBatch());
+    const confirmed = this.scoped ? this.scopeReady() && exactProgram(scopeProgram(state?.attributes),this.scopeConfirmed) : !!this._confirmations[chosen] && samePlan(reported,this._confirmations[chosen]?.plan);
     const failed = DAYS.find(day=>this._drafts[day]?.phase === "error");
     const text = (de:string,en:string) => german ? de : en;
     const freshness = state?.attributes.schedule_freshness;
     const cached = isRecord(freshness) && freshness[chosen] === "cached";
     const canCopy = canEdit && !this.drag && !!this.sourcePlan(chosen);
-    const mode = this._copyMode, preview = this.copyPreview(), copyStale = this.copyStale();
+    const mode = this.scoped ? undefined : this._copyMode, preview = this.scoped ? undefined : this.copyPreview(), copyStale = !this.scoped && this.copyStale();
     const sourceFresh = !mode || writeEligible(state?.attributes,mode.source);
     const actualIdentity = deviceIdentity(state?.attributes);
-    const dayNames = (list: readonly Day[]) => list.map(day=>label(day,locale,"long")).join(", ");
+    const groupLabel=(day:Day,format:"short"|"long"="short")=> this.scoped && day==="monday" ? text("Mo–Fr","Mon–Fri") : label(day,locale,format);
+    const dayNames = (list: readonly Day[]) => list.map(day=>groupLabel(day,"long")).join(", ");
     const previewPlans = Object.fromEntries(DAYS.map(day => {
       const known = days[day], draft = this._drafts[day];
       return [day, known ? (draft && readPlan(draftPlan(draft),limits) || known) : undefined];
@@ -701,17 +866,18 @@ export class ThermostatScheduleCard extends LitElement {
       ${options.show_legend ? html`<div class="legend" aria-label=${text("Temperaturlegende","Temperature legend")}>
         ${TEMPERATURE_BANDS.map(band=>html`<span title=${band.range}><i aria-hidden="true" style=${"background:"+band.color}></i>${german ? band.de : band.en}</span>`)}
       </div>` : nothing}
-      <div class=${options.show_day_preview ? "days has-previews" : "days"} role="group" aria-label=${mode ? text("Zieltage auswählen","Choose target days") : text("Wochentag auswählen","Choose weekday")}>
-        ${DAYS.map(day => {
+      ${this.scoped ? html`<p class="scope-label">${text("Gemeinsames Wochenprogramm","Shared weekly program")}</p>` : nothing}
+      <div class=${(options.show_day_preview ? "days has-previews" : "days")+(this.scoped?" scope-days":"")} role="group" aria-label=${this.scoped ? text("Gemeinsame Zeitplangruppe auswählen","Choose shared schedule group") : mode ? text("Zieltage auswählen","Choose target days") : text("Wochentag auswählen","Choose weekday")}>
+        ${this.visibleDays.map(day => {
           const status = dayStatus(day);
           const badge = status === "pending" ? "…" : status === "confirmed" ? "✓" : status === "error" ? "!" : status === "draft" ? "•" : "";
           const source = mode?.source === day, target = !!mode && !source, checked = target && mode!.targets.has(day);
           return html`<div class=${"day-tile"+(source?" copy-source":checked?" copy-target-selected":"")+(day===chosen?" active-day":"")}>
             <button type="button" class="day-chip" data-day=${day} data-status=${status} data-copy-role=${source?"source":target?"target":""}
               aria-pressed=${String(mode ? source || checked : day===chosen)}
-              aria-label=${label(day,locale,"long") + (source?text(", Vorlage",", source"):target?text(", Zieltag",", target day"):"")}
-              title=${label(day,locale,"long") + (status ? " · "+status : "")} ?disabled=${!!mode && (busy || !this.editingReady() || mode.identity!==this.boundIdentity)} @click=${()=>this.chooseDay(day)}>
-              <span class="day-label">${label(day,locale,options.show_day_preview ? "long" : "short")}${badge ? html`<span class="day-badge" aria-hidden="true">${badge}</span>` : nothing}</span>
+              aria-label=${groupLabel(day,"long") + (source?text(", Vorlage",", source"):target?text(", Zieltag",", target day"):"")}
+              title=${groupLabel(day,"long") + (status ? " · "+status : "")} ?disabled=${!!mode && (busy || !this.editingReady() || mode.identity!==this.boundIdentity)} @click=${()=>this.chooseDay(day)}>
+              <span class="day-label">${groupLabel(day,options.show_day_preview ? "long" : "short")}${badge ? html`<span class="day-badge" aria-hidden="true">${badge}</span>` : nothing}</span>
               ${source ? html`<span class="day-source-tag">${text("Vorlage","Source")}</span>` : target ? html`<span class="day-target-check" aria-hidden="true">${checked?"✓":""}</span>` : nothing}
               ${options.show_day_preview ? html`<span class="day-preview" aria-hidden="true" title=${previewPlans[day] ? "" : text("Kein gemeldeter Zeitplan","No reported schedule")}>
                 ${previewPlans[day] ? this.miniPreview(previewPlans[day]!,previewLow,previewHigh) : html`<span class="preview-unknown">–</span>`}
@@ -735,7 +901,7 @@ export class ThermostatScheduleCard extends LitElement {
         <div class="copy-actions"><button type="button" class="copy-apply" ?disabled=${busy || !!this.drag || !preview?.replacedDays.length || copyStale} @click=${()=>this.applyCopy()}>${text("Übernehmen","Apply")}</button></div>
       </section>` : nothing}
       ${unavailable ? html`<p class="empty" role="status">${german ? "Nicht verfügbar" : "Unavailable"}</p>`
-        : plan ? html`${this.chart(plan, days, label(chosen,locale,"long"), locale, canEdit && reported ? (index) => this.selectInterval(chosen,index) : undefined, selected,
+        : plan ? html`${this.chart(plan, days, groupLabel(chosen,"long"), locale, canEdit && reported ? (index) => this.selectInterval(chosen,index) : undefined, selected,
           canManipulate && reported ? (event,kind,index,low,high) => this.beginDrag(event,kind,index,chosen,editablePlan!,reported,limits!,low,high) : undefined,currentMinute,fields,!!editablePlan)}${!eligible ? html`<p class="freshness" role="status">${text("Warte auf aktuellen Zeitplan","Waiting for fresh schedule")}</p>` : cached ? html`<p class="freshness" role="status">${german ? "Zwischengespeicherter Zeitplan" : "Cached schedule"}</p>` : nothing}`
         : html`<p class="empty" role="status">${german ? "Kein gemeldeter Zeitplan" : "No reported schedule"}</p>`}
       ${reported && limits && selected!==undefined && selectedField ? html`<div class="interval-editor">
@@ -743,17 +909,18 @@ export class ThermostatScheduleCard extends LitElement {
           <label>${text("Startzeit","Start time")}<input type="time" step=${(limits?.time_step ?? 15)*60} .value=${selectedField.time} ?disabled=${busy || !canEdit || !!this.drag || selected === 0} @input=${(e:Event)=>this.changeField("time",(e.target as HTMLInputElement).value)}></label>
           <label>${text("Temperatur (°C)","Temperature (°C)")}<input type="number" step=${limits?.temperature_step ?? .5} min=${limits?.min_temperature ?? 0} max=${limits?.max_temperature ?? 100} .value=${selectedField.temperature} ?disabled=${busy || !canEdit || !!this.drag} @input=${(e:Event)=>this.changeField("temperature",(e.target as HTMLInputElement).value)}></label>
         </div>
-        <div class="segment-actions" role="group" aria-label=${text("Intervalle verwalten","Manage intervals")}>
+        ${this.scoped ? nothing : html`<div class="segment-actions" role="group" aria-label=${text("Intervalle verwalten","Manage intervals")}>
           <button type="button" class="add-interval" title=${fields.length+" / "+limits.max_segments+" "+text("Intervalle","intervals")} ?disabled=${!added} @click=${() => {if (added) this.replaceDraftPlan(chosen,reported,added,selected+1);}}>${text("+ Intervall","+ Interval")}</button>
           <button type="button" class="remove-interval" ?disabled=${!removed} @click=${() => {if (removed) this.replaceDraftPlan(chosen,reported,removed,Math.min(selected,removed.length-1));}}>${text("Entfernen","Remove")}</button>
-        </div>
+        </div>`}
       </div>` : nothing}
       ${!mode && !active && changed.length ? html`<p class="feedback" role="status">${text("Entwurf für", "Draft for")} ${dayNames(changed)} <button type="button" @click=${()=>this.chooseDay(changed[0])}>${text("Öffnen","Open")}</button></p>` : nothing}
       ${active && !valid && reported ? html`<p class="feedback" role="alert">${text("Ungültiger Zeitplan: Zeitraster, Temperaturgrenzen und Reihenfolge prüfen.","Invalid schedule: check time and temperature steps, limits and order.")}</p>` : nothing}
+      ${this.writeModeConflict ? html`<p class="feedback" role="alert">${text("Schreibmodus geändert. Entwürfe verwerfen und Gerät in den Karteneinstellungen erneut auswählen oder Karte neu laden.","Write mode changed. Discard drafts and reselect the device in card settings or reload the card.")}</p>` : nothing}
       ${state && !this.identityReady() ? html`<p class="feedback" role="alert">${actualIdentity && this.boundIdentity && actualIdentity!==this.boundIdentity
         ? text("Geräteidentität geändert. Alte Entwürfe verwerfen und Gerät in den Karteneinstellungen erneut auswählen oder die Karte neu laden.","Device identity changed. Discard old drafts and reselect the device in card settings or reload the card.")
         : text("Geräteidentität nicht verfügbar. Zeitplan ist schreibgeschützt.","Device identity unavailable. Schedule is read-only.")}</p>` : nothing}
-      ${state && this.identityReady() && !hasWriteEligibility(state.attributes) ? html`<p class="feedback" role="status">${text("Schreibfreigabe nicht verfügbar. Zeitplan ist schreibgeschützt.","Write eligibility unavailable. Schedule is read-only.")}</p>` : nothing}
+      ${state && this.identityReady() && !this.scoped && !hasWriteEligibility(state.attributes) ? html`<p class="feedback" role="status">${text("Schreibfreigabe nicht verfügbar. Zeitplan ist schreibgeschützt.","Write eligibility unavailable. Schedule is read-only.")}</p>` : nothing}
       ${conflict ? html`<p class="feedback" role="alert">${text("Gemeldeter Zeitplan geändert. Entwurf prüfen oder verwerfen.","Reported schedule changed. Review or discard your draft before editing again.")}</p>` : nothing}
       ${conflictDays.length && !busy && !conflict ? html`<p class="feedback" role="alert">${text("Konflikt:","Conflict:")} ${dayNames(conflictDays)}</p>` : nothing}
       ${!busy ? staleCopies.map(day=>html`<div class="copy-conflict" role="alert">
@@ -765,17 +932,37 @@ export class ThermostatScheduleCard extends LitElement {
       </div>`) : nothing}
       ${ineligibleDays.length && !busy && !ineligibleDays.includes(chosen) ? html`<p class="feedback" role="status">${text("Warte auf aktuellen Zeitplan:","Waiting for fresh schedule:")} ${dayNames(ineligibleDays)}</p>` : nothing}
       ${invalidDays.length && !busy && !invalidDays.includes(chosen) ? html`<p class="feedback" role="alert">${text("Ungültiger Entwurf:","Invalid draft:")} ${dayNames(invalidDays)}</p>` : nothing}
+      ${this.scoped && changed.length ? this.renderScopeReview(german,changed) : nothing}
+      ${this.scoped && this.scopeError ? html`<p class="feedback" role="alert">${this.scopeError}</p>` : nothing}
       ${failed ? html`<p class="feedback" role="alert">${label(failed,locale,"long")}: ${this._drafts[failed]?.error}</p>` : nothing}
       ${this.backendPending && !busy ? html`<p class="feedback" role="status">${text("Vorheriger Speichervorgang noch offen. Weitere Schreibvorgänge sind gesperrt.","Previous save is still pending. Further writes are blocked.")}</p>` : nothing}
       ${reported || pendingDrafts.length || mode ? html`<div class="actions">
-        ${mode ? html`<button type="button" class="finish-copy" ?disabled=${busy || !!this.drag} @click=${()=>this.finishCopy()}>${text("Fertig","Finish")}</button>` : html`<button type="button" class="copy-day" ?disabled=${!canCopy} @click=${()=>this.openCopy()}>${text("Tag kopieren","Copy day")}</button>`}
-        <span class="save-status" role="status" data-status=${this._batch ? "pending" : failed ? "error" : busy ? "pending" : changed.length ? "draft" : confirmed ? "confirmed" : "idle"} title=${confirmed ? text("Passende MQTT-Zeitplanmeldung; die physische Übernahme lässt sich damit nicht unabhängig nachweisen.", "Matching MQTT schedule report; it does not independently prove physical application.") : ""}>
-          ${busy ? text("Warte auf Meldung","Waiting for report") : failed ? text("Fehler","Error") : changed.length ? text("Entwurf","Draft") : confirmed ? text("Meldung stimmt überein","Matching report confirmed") : text("Keine Änderungen","No changes")}
+        ${this.scoped ? nothing : mode ? html`<button type="button" class="finish-copy" ?disabled=${busy || !!this.drag} @click=${()=>this.finishCopy()}>${text("Fertig","Finish")}</button>` : html`<button type="button" class="copy-day" ?disabled=${!canCopy} @click=${()=>this.openCopy()}>${text("Tag kopieren","Copy day")}</button>`}
+        <span class="save-status" role="status" data-status=${this._batch || this.scopeAttempt ? "pending" : failed || this.scopeError ? "error" : busy ? "pending" : changed.length ? "draft" : confirmed ? "confirmed" : "idle"} title=${confirmed ? text("Passende MQTT-Zeitplanmeldung; die physische Übernahme lässt sich damit nicht unabhängig nachweisen.", "Matching MQTT schedule report; it does not independently prove physical application.") : ""}>
+          ${busy ? text("Warte auf Meldung","Waiting for report") : failed || this.scopeError ? text("Fehler","Error") : changed.length ? text("Entwurf","Draft") : confirmed ? text("Meldung stimmt überein","Matching report confirmed") : text("Keine Änderungen","No changes")}
         </span>
         ${pendingDrafts.length ? html`<button type="button" class="discard" ?disabled=${busy} @click=${()=>this.discard()}>${text("Verwerfen","Discard")}</button>` : nothing}
         <button type="button" class="save" ?disabled=${!canSave} @click=${()=>this.save()}>${text("Speichern","Save")}</button>
       </div>` : nothing}
     </ha-card>`;
+  }
+
+  private renderScopeReview(german:boolean, changed:readonly Day[]) {
+    const t=(de:string,en:string)=>german?de:en;
+    const baseline=scopeProgram(this.state?.attributes), epoch=token(this.state?.attributes.scope_epoch);
+    const desired=this.scopeDesired(this.scopeReview?.stale ? baseline : this.scopeReview?.baseline);
+    const displayPlan=(plan?:Segment[])=>plan?.map(s=>minuteLabel(s.start_minute)+" "+s.temperature+"°").join(" · ") ?? "–";
+    const title=(day:Day)=>day==="monday"?t("Mo–Fr","Mon–Fri"):day==="saturday"?t("Samstag","Saturday"):t("Sonntag","Sunday");
+    const stale=!!this.scopeReview?.stale;
+    return html`<section class="copy-review scope-review" aria-label=${t("Wochenprogramm prüfen","Review complete program")}>
+      <strong>${t("Gesamtes Wochenprogramm","Complete weekly program")}</strong>
+      <p>${t("Speichern überträgt alle drei Gruppen.","Save submits all three groups.")}</p>
+      <p>${t("Geändert:","Changed:")} ${changed.map(title).join(", ")}</p>
+      ${GROUP_DAYS.map(day=>html`<p><strong>${title(day)}</strong> ${stale?html`<br><span>${t("Aktuell:","Current:")} ${displayPlan(baseline?.[groupFor(day)])}</span><br>${t("Entwurf:","Proposed:")} `:nothing}${displayPlan(desired?.[groupFor(day)])}</p>`)}
+      ${stale?html`<p class="feedback" role="alert">${t("Programm oder Schreibfreigabe geändert. Prüfe das aktuelle und vorgeschlagene Wochenprogramm vor dem Speichern erneut.","Program or write eligibility changed. Review the current and proposed weekly program before saving again.")}</p>
+      <button type="button" class="review-scope" ?disabled=${!this.scopeReady() || !desired || this.busy || this.scopeBackendPending || !!this.drag} @click=${()=>this.reviewScope(baseline,epoch)}>${t("Erneut prüfen","Review updated program")}</button>`:nothing}
+      ${!desired?html`<p role="alert">${t("Vollständiges gültiges Programm erforderlich.","A complete valid program is required.")}</p>`:nothing}
+    </section>`;
   }
 
   private miniPreview(plan: Segment[], low:number, high:number) {
@@ -866,6 +1053,10 @@ export class ThermostatScheduleCard extends LitElement {
 
     ha-card {padding: 10px 12px 6px; color: var(--primary-text-color, #202124)}
     .days {display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px;}
+    .scope-label {font-size:11px;color:var(--secondary-text-color,#626d79);margin:0 0 4px;}
+    .days.scope-days,.days.scope-days.has-previews {grid-template-columns:repeat(3,minmax(0,1fr));}
+    .scope-review {overflow-wrap:anywhere;}
+    .scope-review .review-scope {border:1px solid var(--divider-color,#d7dce0);border-radius:8px;background:transparent;color:inherit;font:inherit;padding:5px 8px;cursor:pointer;}
     .day-tile {display:grid;min-width:0;border:1px solid var(--divider-color,#d7dce0);border-radius:8px;}
     .day-tile.active-day {border-color:var(--primary-color,#03a9f4);background:color-mix(in srgb,var(--primary-color,#03a9f4) 15%,transparent);}
     .day-tile.copy-source {border:2px solid var(--primary-color,#03a9f4);}
