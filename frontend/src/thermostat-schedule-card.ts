@@ -86,12 +86,22 @@ function readPlan(value: unknown, limits: Capabilities | undefined): Segment[] |
   }
   return segments;
 }
-function currentDay(hass?: HomeAssistant): Day {
+function currentTime(hass?: HomeAssistant): {day: Day; minute: number} {
+  const now = new Date();
   try {
-    const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: hass?.config?.time_zone }).format(new Date()).toLowerCase();
-    if (DAYS.includes(weekday as Day)) return weekday as Day;
+    const parts = new Intl.DateTimeFormat("en-US", {
+      weekday:"long", hour:"numeric", minute:"numeric", hourCycle:"h23", timeZone:hass?.config?.time_zone
+    }).formatToParts(now);
+    const part = (type:string) => parts.find(value=>value.type===type)?.value;
+    const weekday = part("weekday")?.toLowerCase() as Day;
+    const hour = Number(part("hour")), minute = Number(part("minute"));
+    if (DAYS.includes(weekday) && Number.isInteger(hour) && hour >= 0 && hour < 24
+        && Number.isInteger(minute) && minute >= 0 && minute < 60) return {day:weekday,minute:hour*60+minute};
   } catch { /* fall back to browser time zone */ }
-  return DAYS[(new Date().getDay()+6)%7];
+  return {day:DAYS[(now.getDay()+6)%7],minute:now.getHours()*60+now.getMinutes()};
+}
+function currentDay(hass?: HomeAssistant): Day {
+  return currentTime(hass).day;
 }
 function label(day: Day, locale: string, weekday: "short" | "long") {
   return new Intl.DateTimeFormat(locale, {weekday, timeZone:"UTC"}).format(new Date(Date.UTC(2024,0,DAYS.indexOf(day)+1)));
@@ -128,6 +138,7 @@ export class ThermostatScheduleCard extends LitElement {
   private abandonedPending?: {requestId: string; day: Day};
   private watchdog?: ReturnType<typeof setTimeout>;
   private drag?: DragContext;
+  private clockTimer?: ReturnType<typeof setTimeout>;
 
   private get chosen(): Day { return this._selectedDay ?? currentDay(this.hass); }
   private get checked(): ReadonlySet<Day> { return this._checkedDays ?? new Set([this.chosen]); }
@@ -180,7 +191,26 @@ export class ThermostatScheduleCard extends LitElement {
       this.settle(pending.requestId,{status:"confirmed"});
     } else if (operation.status === "error") this.fail(pending.requestId, operation.error ?? "Save failed");
   }
+  connectedCallback() {
+    super.connectedCallback();
+    this.ownerDocument.addEventListener("visibilitychange",this.refreshClock);
+    this.refreshClock();
+  }
+  private clearClockTimer() {
+    if (this.clockTimer !== undefined) clearTimeout(this.clockTimer);
+    this.clockTimer = undefined;
+  }
+  private refreshClock = () => {
+    this.clearClockTimer();
+    if (!this.isConnected || this.ownerDocument.hidden) return;
+    this.requestUpdate();
+    // Wall-clock aligned rather than adding minutes: throttled tabs, jumps in
+    // system time and changes to HA's timezone are resolved from Date on render.
+    this.clockTimer = setTimeout(this.refreshClock,60000-Date.now()%60000);
+  };
   disconnectedCallback() {
+    this.clearClockTimer();
+    this.ownerDocument.removeEventListener("visibilitychange",this.refreshClock);
     if (this.drag) this.finishDrag(undefined,true);
     if (this.pending) this.fail(this.pending.requestId,"Card disconnected");
     super.disconnectedCallback();
@@ -436,6 +466,8 @@ export class ThermostatScheduleCard extends LitElement {
     const options = displayOptions(this._config);
     const german = locale.startsWith("de");
     const chosen = this.chosen;
+    const now = currentTime(this.hass);
+    const currentMinute = chosen === now.day ? now.minute : undefined;
     const state = this.state;
     const unavailable = !state || state.state === "unavailable";
     const limits = capabilities(state?.attributes.capabilities);
@@ -523,7 +555,7 @@ export class ThermostatScheduleCard extends LitElement {
       </div>
       ${unavailable ? html`<p class="empty" role="status">${german ? "Nicht verfügbar" : "Unavailable"}</p>`
         : plan ? html`${this.chart(plan, days, label(chosen,locale,"long"), locale, canEdit && reported ? (index) => this.edit(chosen, reported, index) : undefined, active?.selected,
-          canManipulate && reported ? (event,kind,index,low,high) => this.beginDrag(event,kind,index,chosen,editablePlan!,reported,limits!,low,high) : undefined)}${!eligible ? html`<p class="freshness" role="status">${text("Warte auf aktuellen Zeitplan","Waiting for fresh schedule")}</p>` : cached ? html`<p class="freshness" role="status">${german ? "Zwischengespeicherter Zeitplan" : "Cached schedule"}</p>` : nothing}`
+          canManipulate && reported ? (event,kind,index,low,high) => this.beginDrag(event,kind,index,chosen,editablePlan!,reported,limits!,low,high) : undefined,currentMinute)}${!eligible ? html`<p class="freshness" role="status">${text("Warte auf aktuellen Zeitplan","Waiting for fresh schedule")}</p>` : cached ? html`<p class="freshness" role="status">${german ? "Zwischengespeicherter Zeitplan" : "Cached schedule"}</p>` : nothing}`
         : html`<p class="empty" role="status">${german ? "Kein gemeldeter Zeitplan" : "No reported schedule"}</p>`}
       ${reported && limits && (canEdit || active) ? html`<div class="segment-actions" role="group" aria-label=${text("Intervalle verwalten","Manage intervals")}>
         <span class="segment-count">${active?.fields.length ?? reported.length} / ${limits.max_segments} ${text("Intervalle","intervals")}</span>
@@ -575,7 +607,7 @@ export class ThermostatScheduleCard extends LitElement {
     </svg>`;
   }
 
-  private chart(plan: Segment[], days: Record<Day,Segment[] | undefined>, day: string, locale: string, edit?: (index: number) => void, selected?: number, dragStart?: (event: PointerEvent, kind: DragKind, index: number, low: number, high: number) => void) {
+  private chart(plan: Segment[], days: Record<Day,Segment[] | undefined>, day: string, locale: string, edit?: (index: number) => void, selected?: number, dragStart?: (event: PointerEvent, kind: DragKind, index: number, low: number, high: number) => void, currentMinute?: number) {
     const values = [...Object.values(days).flatMap(segments => segments?.map(segment => segment.temperature) ?? []), ...plan.map(segment=>segment.temperature)];
     // Freeze the axis during a gesture so the handle follows the same transform
     // as the pointer. Beyond the original display range the handle stays at the
@@ -590,8 +622,9 @@ export class ThermostatScheduleCard extends LitElement {
     const temps=[low,middle,high];
     const intervals=plan.map((segment,index)=>({...segment,end:plan[index+1]?.start_minute ?? 1440}));
     const path = intervals.map((segment,index)=>`${index === 0 ? "M"+x(0)+" "+y(segment.temperature) : "V"+y(segment.temperature)} H${x(segment.end)}`).join(" ");
+    const timeLabel = currentMinute === undefined ? "" : (locale.startsWith("de") ? "Aktuelle Uhrzeit " : "Current time ") + minuteLabel(currentMinute);
     return html`<div class="chart">
-      <svg class=${dragStart ? "interactive-chart" : ""} viewBox="0 0 400 139" role="img" aria-label=${day + (locale.startsWith("de") ? ": Temperatur-Zeitplan" : ": temperature schedule")} xmlns="http://www.w3.org/2000/svg"
+      <svg class=${dragStart ? "interactive-chart" : ""} viewBox="0 0 400 139" role="img" aria-label=${day + (locale.startsWith("de") ? ": Temperatur-Zeitplan" : ": temperature schedule") + (timeLabel ? ". " + timeLabel : "")} xmlns="http://www.w3.org/2000/svg"
         @pointermove=${(event:PointerEvent)=>this.moveDrag(event)}
         @pointerup=${(event:PointerEvent)=>this.finishDrag(event)}
         @pointercancel=${(event:PointerEvent)=>this.finishDrag(event,true)}
@@ -605,6 +638,7 @@ export class ThermostatScheduleCard extends LitElement {
           <rect class="fill" style=${"fill:"+temperatureColor(segment.temperature)} x=${x(segment.start_minute)} y=${y(segment.temperature)} width=${x(segment.end)-x(segment.start_minute)} height=${bottom-y(segment.temperature)}/>
           ${segment.end-segment.start_minute>=135 ? svg`<text class="temperature" x=${(x(segment.start_minute)+x(segment.end))/2} y=${y(segment.temperature)-5} text-anchor="middle">${number(segment.temperature)}°</text>` : nothing}</g>`)}
         <path class="step" d=${path}/>
+        ${currentMinute !== undefined ? svg`<line class="current-time-marker" x1=${x(currentMinute)} x2=${x(currentMinute)} y1=${top} y2=${bottom} pointer-events="none" aria-hidden="true"><title>${timeLabel}</title></line>` : nothing}
         ${dragStart ? intervals.map((segment,index)=>svg`<g>
           ${index>0 ? svg`<line class="boundary-guide" x1=${x(segment.start_minute)} x2=${x(segment.start_minute)} y1=${top} y2=${bottom}/>
             <g class="boundary-handle" data-index=${index} @pointerdown=${(event:PointerEvent)=>dragStart(event,"boundary",index,low,high)} @click=${(event:Event)=>event.stopPropagation()}>
@@ -670,6 +704,7 @@ export class ThermostatScheduleCard extends LitElement {
     .freshness {color:var(--secondary-text-color,#626d79);font-size:11px;text-align:right;margin:0 0 4px;}
     .editable-segment {cursor:pointer;}
     .step {pointer-events:none;}
+    .current-time-marker {stroke:var(--primary-text-color,#202124);stroke-opacity:.55;stroke-width:1.3;stroke-dasharray:3 2;vector-effect:non-scaling-stroke;pointer-events:none;}
     .interval-controls {display:flex;flex-wrap:wrap;gap:4px;}
     .boundary-guide {stroke:var(--primary-color,#03a9f4);stroke-width:1;stroke-dasharray:3 3;opacity:.5;pointer-events:none;}
     .boundary-handle {cursor:ew-resize;touch-action:none;}

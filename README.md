@@ -39,11 +39,11 @@ A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest ther
 
 </details>
 
-Screenshots are real renders of the shipped dashboard card using synthetic schedules and simulated Home Assistant state, not captures from a household installation.
+Screenshots are real renders of the dashboard card using synthetic schedules and simulated Home Assistant state, not captures from a household installation. The current-time marker uses a simulated clock.
 
 The integration uses Home Assistant's existing MQTT connection. Each thermostat continues to execute its own native schedule; Home Assistant does not run a separate heating automation. The thermostat must already be in the appropriate native schedule/auto mode. Saving a plan never switches the mode or changes the live setpoint.
 
-The first two model adapters have automated fixture, MQTT-mock and card tests (backend tests pinned to Home Assistant 2026.2.3). **Physical thermostat validation is still pending.** Install and test carefully, especially before changing an existing heating schedule.
+The first two model adapters have automated fixture, MQTT-mock and card tests (backend tests pinned to Home Assistant 2026.2.3). Initial hands-on validation includes an observed Marketplace installation and both dashboard cards displaying real reported schedules. A thermostat owner reported successfully editing and saving a native schedule on both SONOFF TRVZB and Lidl Silvercrest 368308_2010. **Full physical acceptance is still pending:** independent device readback/storage, restoration of the previous schedule, and native execution while Home Assistant is unavailable have not been independently verified. Install and test carefully, especially before changing an existing heating schedule.
 
 ## Supported devices
 
@@ -58,7 +58,7 @@ The editor uses 15-minute time steps and 0.5 °C temperature increments for both
 
 ### Prerequisites
 
-- Home Assistant **2026.2.3** is the declared minimum and the pinned backend test version. Later versions are intended to work, but the newer Marketplace installation instructions come from official documentation rather than a live installation test.
+- Home Assistant **2026.2.3** is the declared minimum and the pinned backend test version. The newer Marketplace installation has been observed in a live instance; other Home Assistant versions and installation paths have not all been independently tested.
 - Home Assistant's MQTT integration connected to the same broker as an existing, running Zigbee2MQTT instance with a supported paired thermostat.
 - Administrator access to install the integration and register dashboard resources.
 
@@ -116,7 +116,7 @@ The integration serves the included JavaScript itself, after its setup is loaded
    - URL: `/thermostat_schedule/thermostat-schedule-card.js`
    - Type: **JavaScript module**
 3. Reload the browser. Edit a dashboard, add a card, find **Thermostat Schedule**, then select the native schedule sensor of the intended thermostat in the card settings. Add a separate card for another thermostat.
-4. The compact card defaults to today's weekday in Home Assistant's configured time zone and the five optional settings are independently configurable, all off by default: card title, device model, legend, weekday/weekend/all quick selection, and read-only graphs in the weekday chips. The main day graph and exact controls edit the schedule; the small previews never edit temperatures.
+4. The compact card defaults to today's weekday in Home Assistant's configured time zone and the five optional settings are independently configurable, all off by default: card title, device model, legend, weekday/weekend/all quick selection, and read-only graphs in the weekday chips. The main day graph and exact controls edit the schedule; the small previews never edit temperatures. When today's weekday is selected, a subtle vertical marker on the main graph shows the current minute in Home Assistant's configured time zone (falling back to the browser's local time). It updates automatically while the card is open, is hidden for other weekdays and in mini previews, and does not change the schedule or send MQTT commands.
 
 Alternatively, configure a manual card in dashboard YAML:
 
@@ -139,9 +139,9 @@ A save is confirmed only when publishing succeeds and the backend sees a matchin
 
 If a battery-powered device is sleeping, offline, has a low battery, or loses the broker/bridge connection, do not force writes to it. Check its battery/connectivity in the existing Zigbee2MQTT UI, wait for the device to come online, and wait for verified metadata and a new non-retained report of the intended day when required. Re-discovery does not fabricate a plan. If the previous schedule still appears, compare its baseline to the current native data before choosing to retry. Check Home Assistant logs and the Zigbee2MQTT device state if the sensor or card remains unavailable.
 
-## Physical-device acceptance checklist (not yet performed)
+## Physical-device acceptance checklist (full verification pending)
 
-Run the read-only steps on each supported thermostat first. Do not attempt to change a real device until its owner explicitly approves the particular reversible test, and do not leave a test change active.
+Initial owner-reported successful schedule edits and saves on both supported models are encouraging, but do not complete the full acceptance checklist below. Run the read-only steps on each supported thermostat first. Do not attempt to change a real device until its owner explicitly approves the particular reversible test, and do not leave a test change active.
 
 1. Identify the correct paired thermostat and confirm its reported model, current mode, device time if visible, and availability. Install the integration/card; verify that no schedule or mode write is needed for startup.
 2. Read and compare **all seven days** in the card against the existing Zigbee2MQTT native slots. Keep a private local backup of the complete original weekly schedule (native payload and normalized profile where available). Do not publish household schedules, private addresses, or broker credentials in screenshots or issue reports. A missing day is an unknown day; stop before testing writes if the original plan cannot be recovered.
@@ -150,7 +150,7 @@ Run the read-only steps on each supported thermostat first. Do not attempt to ch
 5. Restore the original future segment through the card and explicitly save it. Compare the full restored week to the backup (for Silvercrest, equivalent padded intervals are acceptable if the actual heating profile is identical). Confirm that no operating mode or live setpoint was changed. Do not continue to a second device until restoration is checked.
 6. If separately approved and safe in this household, observe a planned transition under its normal schedule/auto mode during a controlled period when Home Assistant is temporarily unavailable. This tests that the thermostat, not this integration, runs the native program. Do not disrupt critical systems or leave heating unsupported merely to run a test. Keep the existing safe heating configuration intact.
 
-Automated tests use synthetic schedules, never real thermostat or MQTT broker writes. Until physical tests and restoration are verified, report actual-device validation as pending.
+Automated tests use synthetic schedules, never real thermostat or MQTT broker writes. Treat the observed dashboard operation and owner-reported saves as initial hands-on validation only until the remaining independent physical acceptance and restoration checks are verified.
 
 ## Extending the adapter interface
 
@@ -158,7 +158,7 @@ New models should remain isolated from HA transport and UI code. Implement the `
 
 ## Development and tests
 
-The pinned mocked backend tests run on Python 3.13 and Home Assistant 2026.2.3. The Marketplace/HACS install paths and actual heating hardware have not been independently exercised. CI is configured to run the test suites, compile and type-check the card, and check that its generated bundle matches the shipped file. A separate manually triggered workflow validates Home Assistant and HACS metadata. For standalone adapter unit tests:
+The pinned mocked backend tests run on Python 3.13 and Home Assistant 2026.2.3. Marketplace installation and read-only dashboard usage have been observed, and successful schedule saves on both real supported models have been reported by a thermostat owner. The older HACS/manual installation paths and full independent physical acceptance remain unverified. CI is configured to run the test suites, compile and type-check the card, and check that its generated bundle matches the shipped file. A separate manually triggered workflow validates Home Assistant and HACS metadata. For standalone adapter unit tests:
 
 ```sh
 python -m unittest discover -s tests -p test_sonoff.py
