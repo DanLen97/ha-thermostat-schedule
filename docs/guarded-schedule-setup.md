@@ -20,6 +20,19 @@
 - Exact Zigbee2MQTT definition `BRT-100-TRV`, raw model `TS0601`, manufacturer fingerprint `_TZE200_b6wax7g0`, `_TZE200_6y7kyjga` or `_TZE200_qsoecqlk`. The fingerprinted white-label definition `Powerswitch-ZK(W)` (Sibling) is accepted only with `_TZE200_qsoecqlk`. Other similarly named TRVs are not accepted.
 - The complete native program has exactly four strictly ordered starts per group: Monday-Friday, Saturday, and Sunday. Every group must start explicitly at **00:00**, with 1-minute start times and integer temperatures from **5-34 °C**. No invented midnight, padding, duplicate or omitted slots; fractional, unknown or otherwise off-grid baseline data blocks the entire program. This limitation also excludes ordinary factory plans that rely on a previous day's temperature before the first start.
 
+The [pinned BRT report converter](https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L2037-L2048) decodes the first twelve records without checking the complete raw frame length. Extra native bytes could therefore be hidden by that converter. The integration validates exactly twelve **reported** entries and its complete write encodes exactly 36 native program bytes, but cannot independently verify upstream raw frame length, storage or firmware behavior. This support is restricted to the documented twelve-record layout; if a device is known or suspected to use a different raw layout, keep it read-only.
+
+<details>
+<summary>Example: BRT group editing and whole-program review</summary>
+
+<p align="center">
+  <a href="../images/card-grouped.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/card-grouped-dark.png"><source media="(prefers-color-scheme: light)" srcset="../images/card-grouped.png"><img src="../images/card-grouped.png" alt="BRT schedule card with three shared day groups, four native start slots and full-week review before saving" width="360"></picture></a>
+  <br>
+  <sub>Actual card render with synthetic schedules and simulated Home Assistant state. Automated UI verification only, not a physical thermostat test.</sub>
+</p>
+
+</details>
+
 ## Enable guarded writing
 
 1. **Back up your Zigbee2MQTT configuration and native weekly schedule privately.** Review the settings below with your administrator. They change how the bridge publishes state and may affect other integrations; do not make changes if you cannot safely manage them. If this thermostat was already opted in, first disarm writes by unchecking the confirmation in its Home Assistant **Reconfigure** flow. The integration does not change Zigbee2MQTT settings, restart the bridge, or send setup MQTT commands.
