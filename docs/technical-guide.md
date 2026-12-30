@@ -2,7 +2,7 @@
 
 [Back to the installation guide](../README.md)
 
-This guide covers advanced installation, configuration, troubleshooting, safety, and development. Start with the short README for normal installation.
+This guide covers advanced installation, configuration, troubleshooting and recovery. Start with the short README for normal installation.
 
 ## Supported devices
 
@@ -70,6 +70,12 @@ If the repository has no releases, Marketplace/HACS installs the latest commit o
 4. Repeat for each thermostat. Each sensor binds to the stable base-topic/IEEE-address identity; several devices may share one base topic. Separate Zigbee2MQTT instances must use **distinct, non-overlapping** base namespaces: for example, `zigbee2mqtt-home` and `zigbee2mqtt-garage` are fine; `zigbee2mqtt` and `zigbee2mqtt/garage` are not. Wildcards, leading/trailing slashes, empty topic levels and ambiguous device names are not accepted.
 5. The integration creates one native schedule sensor per configured thermostat. The existing climate entity remains separate. If the Zigbee2MQTT friendly name changes, the integration resolves the new topic from the same verified identity and preserves the existing HA entity and device. Reports from retired topics are ignored. After a rename, ambiguity, lost connection or device change, wait for the integration to re-establish identity and receive an eligible schedule report before saving.
 
+### Configuration fields
+
+- **Zigbee2MQTT base topic:** defaults to `zigbee2mqtt`; use your actual configured base topic.
+- **Device friendly name or IEEE address (optional):** leave empty for discovery, or enter an exact device identifier. No new broker credentials are required.
+- **Load the dashboard card automatically:** optional on the first setup in compatible Home Assistant 2026.11+ installations. Off by default; the shared loading choice and existing-resource restrictions are explained below.
+
 Legacy configuration entries (version 1, IEEE-only IDs) are migrated in place to version 2 identities scoped to the exact base topic and canonical IEEE address, preserving existing entity/device registry IDs and dashboard bindings. The same IEEE address on two genuinely independent, non-overlapping bases describes distinct thermostat identities. Migration refuses duplicate or ambiguous registries rather than merging them. Before upgrading a legacy installation, make a Home Assistant backup; if migration or the update fails, restore that backup rather than hand-editing registry records or merely downgrading code.
 
 ## Add the dashboard card
@@ -126,54 +132,46 @@ A save is confirmed only when publishing succeeds and the backend sees a matchin
 
 If a battery-powered device is sleeping, offline, has a low battery, or loses the broker/bridge connection, do not force writes to it. Check its battery/connectivity in the existing Zigbee2MQTT UI, wait for the device to come online, and wait for verified metadata and a new non-retained report of the intended day when required. Re-discovery does not fabricate a plan. If the previous schedule still appears, compare its baseline to the current native data before choosing to retry. Check Home Assistant logs and the Zigbee2MQTT device state if the sensor or card remains unavailable.
 
-## Physical-device acceptance checklist (full verification pending)
+## Data updates and privacy
 
-Initial owner-reported successful schedule edits and saves on both supported models are encouraging, but do not complete the full acceptance checklist below. Run the read-only steps on each supported thermostat first. Do not attempt to change a real device until its owner explicitly approves the particular reversible test, and do not leave a test change active.
+The integration listens to schedule reports through Home Assistant's existing MQTT connection. It does not need new vendor credentials, an external API account or a separate web server. The broker's location, security and retention policy depend on your own MQTT deployment. Home Assistant's states, history and logs, and the MQTT broker's data, may contain device details and heating schedules.
 
-1. Identify the correct paired thermostat and confirm its reported model, current mode, device time if visible, and availability. Install the integration/card; verify that no schedule or mode write is needed for startup.
-2. Read and compare **all seven days** in the card against the existing Zigbee2MQTT native slots. Keep a private local backup of the complete original weekly schedule (native payload and normalized profile where available). Do not publish household schedules, private addresses, or broker credentials in screenshots or issue reports. A missing day is an unknown day; stop before testing writes if the original plan cannot be recovered.
-3. For an explicitly approved write test only, choose **one future segment on one day** sufficiently far away that the current heating behavior is unaffected. Verify that both the original and proposed values can be represented exactly on the model's grid, so restoration is possible. Make one small valid change (e.g. 0.5 °C, within its configured range) through the card; don't alter the mode or the current interval. Confirm that there is exactly one pending day and use the explicit Save button.
-4. Observe the matching Zigbee2MQTT state report and the card's normalized graph; compare every other day to the private backup. A matching report is not physical proof. Where feasible, verify separately using the thermostat's own supported interface/display or a later independent report. If the save times out, never assume it failed or succeeded: inspect the latest reported/native state and reconcile it.
-5. Restore the original future segment through the card and explicitly save it. Compare the full restored week to the backup (for Silvercrest, equivalent padded intervals are acceptable if the actual heating profile is identical). Confirm that no operating mode or live setpoint was changed. Do not continue to a second device until restoration is checked.
-6. If separately approved and safe in this household, observe a planned transition under its normal schedule/auto mode during a controlled period when Home Assistant is temporarily unavailable. This tests that the thermostat, not this integration, runs the native program. Do not disrupt critical systems or leave heating unsupported merely to run a test. Keep the existing safe heating configuration intact.
+Keep backups private. Before reporting a problem, remove device names, IEEE addresses, household schedules, broker addresses, tokens and credentials from logs, payloads and screenshots. Share only information needed to reproduce the issue; example schedules are sufficient for most card problems.
 
-Automated tests use synthetic schedules, never real thermostat or MQTT broker writes. Treat the observed dashboard operation and owner-reported saves as initial hands-on validation only until the remaining independent physical acceptance and restoration checks are verified.
+## Troubleshooting
 
-## Extending the adapter interface
+### No card or old card after installing
 
-New models should remain isolated from HA transport and UI code. Implement the `ScheduleAdapter` protocol in `custom_components/thermostat_schedule/schedule.py`: a human-readable `model`, capability metadata (`min_temperature`, `max_temperature`, `temperature_step`, `time_step`, `max_segments`), `decode_report(payload)` (map only explicitly present weekdays to normalized `DayPlan` values or `None` if invalid/incomplete), `normalize_plan(raw, *, editor_grid)` (validate without inventing/defaulting data and collapse equivalent intervals), and `encode_day(day, plan)` (map only the requested day to the device's exact Zigbee2MQTT native write object). A complete `DayPlan` is an ordered list of `{start_minute, temperature}` segments starting at midnight. Register the adapter and manufacturer under the exact Zigbee2MQTT `definition.model` key in `adapters.MODELS`. Keep MQTT connection, authenticated save, device identity, confirmation and card rendering model-agnostic. Add documented/synthetic fixture tests for complete, malformed, missing and partial-day reports, native payloads, limits and semantic write/read round trips, plus mocked HA MQTT tests for identity and confirmation before claiming support.
+Confirm that Native Heating Schedule is configured and the backend and card are from the same version. Follow [Choose a card loading method](#choose-a-card-loading-method) and refresh the browser or Companion app. If an automatic registration failed, restart Home Assistant as requested; do not add a competing manual resource.
 
-## Development and tests
+### Device not found or schedule unknown
 
-The pinned mocked backend tests run on Python 3.13 and Home Assistant 2026.2.3. Marketplace installation and read-only dashboard usage have been observed, and successful schedule saves on both real supported models have been reported by a thermostat owner. The older HACS/manual installation paths and full independent physical acceptance remain unverified. Automatic card loading uses the documented frontend API and is gated to stable Home Assistant 2026.11.0 or newer (the Core 2026.11.0 / frontend 20261028.4 source includes [the frontend loading fix](https://github.com/home-assistant/frontend/pull/54444)). Its lifecycle is covered by the pinned mocked backend tests with a simulated modern-version gate, and duplicate module imports by synthetic frontend tests. The installation buttons were subsequently reported to work by a thermostat owner. The precise Home Assistant version, automatic-loading path and Companion app behavior have not been independently verified. CI is configured to run the test suites, compile and type-check the card, and check that its generated bundle matches the shipped file. A separate manually triggered workflow validates Home Assistant and HACS metadata. For standalone adapter unit tests:
+Confirm that [a supported exact Zigbee2MQTT definition model](#supported-devices) is paired, the bridge and device are online, and Home Assistant MQTT is connected to that broker. Check the configured base topic. A similarly named thermostat or generic TS0601 model is not enough. Missing days or retained schedules stay read-only until a valid eligible day report arrives; no forced thermostat refresh is available.
 
-```sh
-python -m unittest discover -s tests -p test_sonoff.py
-python -m unittest discover -s tests -p test_silvercrest.py
-python -m unittest discover -s tests -p test_identity.py
-```
+### Save blocked, mismatch or timeout
 
-For HA integration tests using its mocked MQTT client:
+Check the latest reported day, connection, eligibility and native plan. Wait for a valid report and review the current baseline before retrying. Do not assume a timed-out command failed or succeeded; verify the native schedule where possible. If several days were edited, some may already have confirmed while others remain drafts. See [Editing, save and recovery](#editing-save-and-recovery).
 
-```sh
-python -m venv .venv
-# activate the virtual environment on your platform
-python -m pip install -r requirements-test.txt
-python -m pytest
-```
+When reporting a problem, include the integration, Home Assistant and Zigbee2MQTT versions, the exact Zigbee2MQTT definition model, a sanitized error or status, and steps to reproduce it. Do not include private device data or credentials. [Report an issue](https://github.com/DanLen97/ha-thermostat-schedule/issues).
 
-For dashboard tests and the build:
+## Remove the integration
 
-```sh
-cd frontend
-npm ci
-npm test
-npm run build
-```
+1. Keep a private Home Assistant backup and a copy of the current native weekly schedule.
+2. Remove the relevant Native Heating Schedule cards from your dashboards.
+3. In **Settings** > **Devices & services**, open Native Heating Schedule and delete the intended configuration entry. Repeat for any other thermostats you intend to remove.
+4. The integration removes its automatic frontend registration when the last loaded entry is unloaded. If you manually registered the JavaScript module and no remaining dashboard or entry uses it, remove only that resource (or its YAML registration).
+5. To uninstall the integration software after removing its entries, use the repository's removal action in Marketplace or HACS and restart Home Assistant if requested. For a manually installed copy, remove only the installed `custom_components/thermostat_schedule/` folder after backing it up, then restart Home Assistant.
+
+Removal does not unpair the Zigbee thermostat or restore previous native heating values. Its existing schedule and operating mode remain its own responsibility.
+
+## Development and physical testing
+
+See the [development guide](development.md) for the adapter interface, automated tests and independent physical-device acceptance checklist.
+
 
 ## Licenses and references
 
-Project-authored code and the original icon use the [MIT license](../LICENSE). The bundled Lit code retains its BSD-3-Clause license; see the [third-party notices](../custom_components/thermostat_schedule/frontend/THIRD_PARTY_NOTICES.txt).
+Project-authored code and the logo use the [MIT license](../LICENSE). The bundled Lit code retains its BSD-3-Clause license; see the [third-party notices](../custom_components/thermostat_schedule/frontend/THIRD_PARTY_NOTICES.txt).
 
 - [Home Assistant Marketplace](https://www.home-assistant.io/integrations/marketplace/) · [how versions are selected](https://contributors.home-assistant.io/marketplace/how-it-works/#versions)
 - [HACS custom repositories](https://www.hacs.xyz/docs/faq/custom_repositories/) · [downloads and version selection](https://www.hacs.xyz/docs/use/repositories/dashboard/) · [integration requirements](https://www.hacs.xyz/docs/publish/integration/)
