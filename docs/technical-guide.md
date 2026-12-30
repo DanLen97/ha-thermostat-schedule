@@ -31,7 +31,7 @@ If no release is available, install the published default branch (no release is 
 
 1. Open the custom repository using the button above, or open **Settings > Marketplace** and review the community integration warning.
 2. If using the manual route, select **Add from link**, enter `https://github.com/DanLen97/ha-thermostat-schedule`, and select **Add**. With either route, connect GitHub if prompted and confirm adding the repository. If the content type is not detected, select **Integration**.
-3. Open **Thermostat Schedule**, select **Install**, check the version in the dialog, then confirm. The integration setup may open automatically; if Home Assistant requests a restart, follow the repair notification.
+3. Open **Native Heating Schedule**, select **Install**, check the version in the dialog, then confirm. The integration setup may open automatically; if Home Assistant requests a restart, follow the repair notification.
 4. Proceed to [Configure thermostats](#configure-thermostats).
 
 ### Option B — HACS (older supported Home Assistant versions)
@@ -40,7 +40,7 @@ If no release is available, install the published default branch (no release is 
 
 1. Open the custom repository using the button above and confirm adding it, or open HACS, then its three-dot menu in the upper-right, and choose **Custom repositories**.
 2. For the manual route, paste `https://github.com/DanLen97/ha-thermostat-schedule`, select **Integration**, and add it.
-3. Find **Thermostat Schedule** in HACS, open its page and select **Download**. Choose the desired version, then restart Home Assistant.
+3. Find **Native Heating Schedule** in HACS, open its page and select **Download**. Choose the desired version, then restart Home Assistant.
 4. Proceed to [Configure thermostats](#configure-thermostats).
 
 ### Choosing a version
@@ -62,9 +62,9 @@ If the repository has no releases, Marketplace/HACS installs the latest commit o
 
 ## Configure thermostats
 
-[![Set up Thermostat Schedule in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=thermostat_schedule)
+[![Set up Native Heating Schedule in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=thermostat_schedule)
 
-1. After installation, if setup is not already open, use the button above or go to **Settings > Devices & services > Add integration**, search **Thermostat Schedule** and open it.
+1. After installation, if setup is not already open, use the button above or go to **Settings > Devices & services > Add integration**, search **Native Heating Schedule** and open it.
 2. Enter the Zigbee2MQTT **base topic** (normally `zigbee2mqtt`). Leave the device field empty to discover supported thermostats. Select the correct discovered device, or enter its exact friendly name or IEEE address manually. On Home Assistant 2026.11.0 or newer, the first thermostat setup also offers optional automatic dashboard card loading (off by default); read [how to choose a loading method](#choose-a-card-loading-method) before enabling it.
 3. Manual identification still requires uniquely matching supported metadata from Zigbee2MQTT. Setup never guesses an identity from a name alone. Check that Zigbee2MQTT is online and the correct `<base>/bridge/devices` metadata is available if discovery fails.
 4. Repeat for each thermostat. Each sensor binds to the stable base-topic/IEEE-address identity; several devices may share one base topic. Separate Zigbee2MQTT instances must use **distinct, non-overlapping** base namespaces: for example, `zigbee2mqtt-home` and `zigbee2mqtt-garage` are fine; `zigbee2mqtt` and `zigbee2mqtt/garage` are not. Wildcards, leading/trailing slashes, empty topic levels and ambiguous device names are not accepted.
@@ -96,7 +96,7 @@ With this opt-in, the integration registers the bundled JavaScript using Home As
 
 [![Open Home Assistant dashboards](https://my.home-assistant.io/badges/lovelace_dashboards.svg)](https://my.home-assistant.io/redirect/lovelace_dashboards/)
 
-1. Open a dashboard, enter edit mode, add a card, find **Thermostat Schedule**, then select the native schedule sensor of the intended thermostat in the card settings. Add a separate card for another thermostat.
+1. Open a dashboard, enter edit mode, add a card, find **Native Heating Schedule**, then select the native schedule sensor of the intended thermostat in the card settings. Add a separate card for another thermostat.
 2. The compact card defaults to today's weekday in Home Assistant's configured time zone and the five optional settings are independently configurable, all off by default: card title, device model, legend, weekday/weekend/all quick selection, and read-only graphs in the weekday chips. Quick-selection shortcuts appear only in Copy day mode when enabled. The main day graph and exact controls edit the schedule; the small previews never edit temperatures. When today's weekday is selected, a subtle, thin solid line with a small triangle at the top marks the current minute on the main graph, without a bottom tick. It uses Home Assistant's configured time zone (falling back to the browser's local time), updates automatically while the card is open, is hidden for other weekdays and in mini previews, and is non-interactive: it never changes the schedule or sends MQTT commands.
 
 Alternatively, configure a manual card in dashboard YAML:

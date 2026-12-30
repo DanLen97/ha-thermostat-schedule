@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect a thermostat schedule",
+        "title": "Set up Native Heating Schedule",
         "description": "Choose the Zigbee2MQTT base topic. Leave the optional device field empty to discover supported thermostats, or enter an exact friendly name or IEEE address.",
         "data": {
           "base_topic": "Zigbee2MQTT base topic",
@@ -10,7 +10,7 @@
           "auto_load_card": "Load the dashboard card automatically"
         },
         "data_description": {
-          "auto_load_card": "Only enable this if the Thermostat Schedule card is not already registered as a dashboard resource or in frontend extra_module_url (including versioned URLs and YAML). Automatic loading applies to all configured thermostats; it will not create or edit a dashboard."
+          "auto_load_card": "Only enable this if the Native Heating Schedule card is not already registered as a dashboard resource or in frontend extra_module_url (including versioned URLs and YAML). Automatic loading applies to all configured thermostats; it will not create or edit a dashboard."
         }
       },
       "select_device": {
