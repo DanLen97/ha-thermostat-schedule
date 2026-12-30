@@ -468,7 +468,7 @@ class ThermostatScheduleSensor(SensorEntity):
 
     @callback
     def _on_bridge_info(self, message):
-        if self._removed or self._report_policy is None or not self._mqtt_connected or not self._bridge_available:
+        if self._removed or self._report_policy is None or not self._mqtt_connected:
             return
         try:
             payload = json.loads(message.payload)
@@ -478,10 +478,15 @@ class ThermostatScheduleSensor(SensorEntity):
         changed = self._report_policy.observe_config(
             payload if opted_in else None,
             self._identity.base_topic, self._identity.ieee_address)
-        if changed or not self._report_policy.verified:
+        compatible = self._report_policy.verified
+        if not self._bridge_available:
+            # Offline advertisements can contradict static consent, but
+            # never establish positive provenance in the next online epoch.
+            self._report_policy.reset(forget_config=True)
+        if changed or not compatible:
             self._invalidate_write_baselines()
             self._finish_save("error", error="Zigbee2MQTT report provenance policy changed or is unverified")
-            if opted_in and not self._report_policy.verified:
+            if opted_in and not compatible:
                 # The owner's confirmed static policy contradicts the actual
                 # advertised configuration. A later valid advertisement alone
                 # cannot prove a process restart cleared retained replay.
