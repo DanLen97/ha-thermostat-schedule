@@ -1,6 +1,6 @@
 {
   "domain": "thermostat_schedule",
-  "name": "Thermostat Schedule",
+  "name": "Native Heating Schedule",
   "codeowners": [
     "@DanLen97"
   ],

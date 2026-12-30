@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Native Heating Schedule</title>
+  <rect width="256" height="256" rx="50" fill="#373E29"/>
+  <g fill="none" stroke="#F0E7CE" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="43" y="66" width="170" height="145" rx="20"/>
+    <path d="M88 42V79M168 42V79"/>
+  </g>
+  <g fill="none" stroke="#E4BD63" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M75 132C75 119 85 109 100 109C114 109 125 119 125 132C125 145 114 153 103 162L77 179H125"/>
+    <path d="M139 123L155 110V179"/>
+    <circle cx="181" cy="120" r="9" stroke-width="9"/>
+  </g>
+</svg>
+

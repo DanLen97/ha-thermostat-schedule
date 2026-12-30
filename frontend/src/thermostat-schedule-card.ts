@@ -1195,5 +1195,5 @@ if (!customElements.get("thermostat-schedule-card")) customElements.define("ther
 const registry = window as Window & {customCards?: {type:string;name:string;description:string;preview:boolean}[]};
 registry.customCards ??= [];
 if (!registry.customCards.some(card=>card.type==="thermostat-schedule-card")) {
-  registry.customCards.push({type:"thermostat-schedule-card",name:"Thermostat Schedule",description:"View and edit your thermostat's native weekly schedule",preview:false});
+  registry.customCards.push({type:"thermostat-schedule-card",name:"Native Heating Schedule",description:"View and edit your thermostat's native weekly schedule",preview:false});
 }
