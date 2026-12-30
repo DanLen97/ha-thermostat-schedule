@@ -34,7 +34,8 @@ const GROUP_DAYS: Day[] = ["monday","saturday","sunday"];
 type ScopeProgram = Record<ScopeGroup, Segment[]>;
 interface ScopeReview {epoch:string;baseline:ScopeProgram;stale:boolean}
 interface ScopeAttempt {requestId:string;entity:string;identity:string;desired:ScopeProgram}
-interface ScopeOperation {request_id:string;scope_id:"program";status:"pending"|"confirmed"|"error";evidence?:string;error?:string}
+interface ScopeOperation {request_id:string;scope_id:"program";status:"pending"|"confirmed"|"error";evidence?:string;error?:string;confirmed_scope_epoch?:string}
+interface ScopeConfirmation extends ScopeAttempt {epoch:string}
 function scopeOperation(value:unknown):ScopeOperation|undefined { return isRecord(value) && value.scope_id==="program" && typeof value.request_id==="string" && ["pending","confirmed","error"].includes(String(value.status)) ? value as unknown as ScopeOperation : undefined; }
 function groupFor(day: Day): ScopeGroup { return day==="saturday" || day==="sunday" ? day : "weekdays"; }
 function groupDay(day: Day): Day { return groupFor(day)==="weekdays" ? "monday" : day; }
@@ -208,7 +209,7 @@ export class ThermostatScheduleCard extends LitElement {
   private scopeReview?:ScopeReview;
   private scopeAttempt?:ScopeAttempt;
   private scopeError?:string;
-  private scopeConfirmed?:ScopeProgram;
+  private scopeConfirmed?:ScopeConfirmation;
   private readonly hatchId = "thermostat-schedule-hatch-"+(++nextHatchId);
   private _drafts: CardDrafts = {};
   private _confirmations: Partial<Record<Day,Confirmation>> = {};
@@ -690,7 +691,12 @@ export class ThermostatScheduleCard extends LitElement {
   }
 
   private observeScope() {
-    const review=this.scopeReview;
+    const review=this.scopeReview, op=scopeOperation(this.state?.attributes.save_operation);
+    if(this.scopeConfirmed && this.scopeAckEpoch(this.scopeConfirmed,op)!==this.scopeConfirmed.epoch) this.scopeConfirmed=undefined;
+    if(this.scopeAttempt && op?.request_id===this.scopeAttempt.requestId && op.status==="confirmed" && !this.scopeAckEpoch(this.scopeAttempt,op)){
+      if(review) review.stale=true;
+      this.failScope(this.scopeAttempt.requestId,this.hass?.language?.startsWith("de")?"Bestätigung passt nicht zum aktuellen Programm. Erneut prüfen.":"Confirmation does not match the current program. Review again.");
+    }
     if(this.scopeAttempt && !this.scopeReady()){
       if(review) review.stale=true;
       this.failScope(this.scopeAttempt.requestId,this.hass?.language?.startsWith("de")?"Programm oder Geräteidentität nicht mehr verfügbar":"Program or device identity no longer available");
@@ -741,6 +747,13 @@ export class ThermostatScheduleCard extends LitElement {
     this.observeScope();
     this.requestUpdate();
   }
+  private scopeAckEpoch(attempt:ScopeAttempt, op:ScopeOperation|undefined):string|undefined {
+    const epoch=token(op?.confirmed_scope_epoch);
+    return epoch && epoch===token(this.state?.attributes.scope_epoch) && this.scopeReady()
+      && this._config?.entity===attempt.entity && deviceIdentity(this.state?.attributes)===attempt.identity
+      && op?.request_id===attempt.requestId && op.status==="confirmed" && op.evidence==="mqtt_report"
+      && exactProgram(scopeProgram(this.state?.attributes),attempt.desired) ? epoch : undefined;
+  }
   private reconcileScope() {
     const attempt=this.scopeAttempt;
     if(!attempt) return;
@@ -751,13 +764,19 @@ export class ThermostatScheduleCard extends LitElement {
     const op=scopeOperation(this.state?.attributes.save_operation);
     if(!op || op.request_id!==attempt.requestId) return;
     if(op.status==="error"){ this.failScope(attempt.requestId,op.error??"Save failed"); return; }
-    if(op.status==="confirmed" && op.evidence==="mqtt_report" && exactProgram(scopeProgram(this.state?.attributes),attempt.desired)){
+    if(op.status==="confirmed"){
+      const epoch=this.scopeAckEpoch(attempt,op);
+      if(!epoch){
+        if(this.scopeReview) this.scopeReview.stale=true;
+        this.failScope(attempt.requestId,this.hass?.language?.startsWith("de")?"Bestätigung passt nicht zum aktuellen Programm. Erneut prüfen.":"Confirmation does not match the current program. Review again.");
+        return;
+      }
       this.scopeAttempt=undefined;
       this.clearWatchdog();
       this._drafts={};
       this.scopeReview=undefined;
       this.scopeError=undefined;
-      this.scopeConfirmed=attempt.desired;
+      this.scopeConfirmed={...attempt,epoch};
     }
   }
   private saveScope() {
@@ -840,7 +859,7 @@ export class ThermostatScheduleCard extends LitElement {
     const removed = canManipulate && selected!==undefined && !this.drag ? deleteSegment(editablePlan!,selected,limits!) : undefined;
     const eligible = this.scoped ? this.scopeReady() : writeEligible(state?.attributes,chosen);
     const canSave = !this.drag && !busy && (this.scoped ? !!this.scopeValidated() : this.copyReadyForSave() && !!this.validatedBatch());
-    const confirmed = this.scoped ? this.scopeReady() && exactProgram(scopeProgram(state?.attributes),this.scopeConfirmed) : !!this._confirmations[chosen] && samePlan(reported,this._confirmations[chosen]?.plan);
+    const confirmed = this.scoped ? !!this.scopeConfirmed && this.scopeAckEpoch(this.scopeConfirmed,scopeOperation(state?.attributes.save_operation))===this.scopeConfirmed.epoch : !!this._confirmations[chosen] && samePlan(reported,this._confirmations[chosen]?.plan);
     const failed = DAYS.find(day=>this._drafts[day]?.phase === "error");
     const text = (de:string,en:string) => german ? de : en;
     const policyMessage=reportPolicyMessage(state?.attributes,german);

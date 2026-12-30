@@ -58,9 +58,9 @@ describe("complete shared program",()=>{
     const desired={...program,weekdays:weekdays.map((s,i)=>i===1?{...s,start_minute:364}:s)};
     expect(call).toEqual(["thermostat_schedule","save_scope",{entity_id:entity,expected_device_identity:identity,scope_id:"program",expected_scope_epoch:epoch,expected:program,desired,request_id:expect.any(String)}]);
     const request_id=call[2].request_id;
-    await c.report({save_operation:{request_id,scope_id:"program",status:"confirmed",evidence:"mqtt_report"},scope_program:{...desired,sunday:[...sunday.slice(0,3),{start_minute:1300,temperature:18}]},scope_epoch:"c".repeat(64)});
+    await c.report({save_operation:{request_id:"different-request",scope_id:"program",status:"confirmed",evidence:"mqtt_report",confirmed_scope_epoch:"c".repeat(64)},scope_program:{...desired,sunday:[...sunday.slice(0,3),{start_minute:1300,temperature:18}]},scope_epoch:"c".repeat(64)});
     expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).not.toBe("confirmed");
-    await c.report({save_operation:{request_id,scope_id:"program",status:"confirmed",evidence:"mqtt_report"},scope_program:desired,scope_epoch:"d".repeat(64)});
+    await c.report({save_operation:{request_id,scope_id:"program",status:"confirmed",evidence:"mqtt_report",confirmed_scope_epoch:"d".repeat(64)},scope_program:desired,scope_epoch:"d".repeat(64)});
     expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).toBe("confirmed");
     expect(c.root.querySelector(".discard")).toBeNull();
     expect(c.callService).toHaveBeenCalledTimes(1);
@@ -101,7 +101,7 @@ describe("complete shared program",()=>{
     expect(c.root.querySelector<HTMLButtonElement>(".review-scope")?.disabled).toBe(true);
     await c.click(".save");expect(c.callService).not.toHaveBeenCalled();
   });
-  it("keeps local drafts after error and timeout, requires explicit retry, ignores wrong request and wrong evidence",async()=>{
+  it("keeps local drafts after error and timeout, requires explicit retry and ignores wrong request",async()=>{
     vi.useRealTimers();vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-06T11:15:00Z"));
     const c=await mount();
@@ -116,9 +116,9 @@ describe("complete shared program",()=>{
     await c.click(".save");
     const second=c.callService.mock.calls[1][2].request_id;
     const desired=c.callService.mock.calls[1][2].desired;
-    await c.report({scope_program:desired,save_operation:{request_id:first,scope_id:"program",status:"confirmed",evidence:"mqtt_report"}});
+    await c.report({scope_program:desired,save_operation:{request_id:first,scope_id:"program",status:"confirmed",evidence:"mqtt_report",confirmed_scope_epoch:epoch}});
     expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).toBe("pending");
-    await c.report({scope_program:desired,save_operation:{request_id:second,scope_id:"program",status:"confirmed",evidence:"transport"}});
+    await c.report({scope_program:desired,save_operation:{request_id:second,scope_id:"program",status:"pending"}});
     expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).toBe("pending");
     await vi.advanceTimersByTimeAsync(45001);await c.card.updateComplete;
     expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).toBe("error");
@@ -130,7 +130,7 @@ describe("complete shared program",()=>{
     const c=await mount();await c.click(".interval-edit:nth-child(2)");await c.input("input[type=number]","18");await c.click(".save");
     const {request_id,desired}=c.callService.mock.calls[0][2];
     const changed=c.report({device_identity:"d".repeat(64)});
-    const restored=c.report({scope_program:desired,scope_epoch:"c".repeat(64),save_operation:{request_id,scope_id:"program",status:"confirmed",evidence:"mqtt_report"}});
+    const restored=c.report({scope_program:desired,scope_epoch:"c".repeat(64),save_operation:{request_id,scope_id:"program",status:"confirmed",evidence:"mqtt_report",confirmed_scope_epoch:"c".repeat(64)}});
     await Promise.all([changed,restored]);
     expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).not.toBe("confirmed");
     expect(c.root.querySelector(".discard")).not.toBeNull();
@@ -235,5 +235,49 @@ describe("complete shared program",()=>{
     await c.report({report_policy_status:"waiting_for_verified_bridge_policy"});
     expect(c.root.querySelector(".freshness")?.textContent).toContain("Warte auf geprüfte Zigbee2MQTT-Einstellungen");
     expect(c.callService).not.toHaveBeenCalled();
+  });
+  it("never confirms an old terminal operation after the program changes and returns under a new epoch",async()=>{
+    const c=await mount();await c.click(".interval-edit:nth-child(2)");await c.input("input[type=number]","18");await c.click(".save");
+    const {request_id,desired}=c.callService.mock.calls[0][2];
+    const oldEpoch="c".repeat(64),newerEpoch="d".repeat(64),returnedEpoch="e".repeat(64);
+    const oldOperation={request_id,scope_id:"program",status:"confirmed",evidence:"mqtt_report",confirmed_scope_epoch:oldEpoch};
+    // The operation is terminal for a prior epoch, but a different program
+    // already arrived. It then returns to desired with no new confirmation.
+    await c.report({scope_epoch:newerEpoch,scope_program:program,save_operation:oldOperation});
+    await c.report({scope_epoch:returnedEpoch,scope_program:desired,save_operation:oldOperation});
+    expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).not.toBe("confirmed");
+    expect(c.root.querySelector(".discard")).not.toBeNull();
+    expect(c.root.querySelector<HTMLButtonElement>(".save")?.disabled).toBe(true);
+    expect(c.root.querySelector(".review-scope")).not.toBeNull();
+    await c.click(".save");expect(c.callService).toHaveBeenCalledTimes(1);
+    await c.click(".review-scope");
+    expect(c.root.querySelector(".scope-review")).toBeNull();
+    expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).not.toBe("confirmed");
+    expect(c.callService).toHaveBeenCalledTimes(1);
+  });
+  it("does not revive a previously valid confirmation badge when equal values return at a different epoch",async()=>{
+    const c=await mount();await c.click(".interval-edit:nth-child(2)");await c.input("input[type=number]","18");await c.click(".save");
+    const {request_id,desired}=c.callService.mock.calls[0][2];
+    const epoch="c".repeat(64),op={request_id,scope_id:"program",status:"confirmed",evidence:"mqtt_report",confirmed_scope_epoch:epoch};
+    await c.report({scope_epoch:epoch,scope_program:desired,save_operation:op});
+    expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).toBe("confirmed");
+    await c.report({scope_epoch:"d".repeat(64),scope_program:program,save_operation:op});
+    await c.report({scope_epoch:"e".repeat(64),scope_program:desired,save_operation:op});
+    expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).not.toBe("confirmed");
+    expect(c.callService).toHaveBeenCalledTimes(1);
+  });
+  it("fails closed on missing acknowledgement epoch, wrong evidence or coalesced stale terminal updates",async()=>{
+    for(const invalid of [{confirmed_scope_epoch:undefined,evidence:"mqtt_report"},{confirmed_scope_epoch:"c".repeat(64),evidence:"transport"},{confirmed_scope_epoch:"b".repeat(64),evidence:"mqtt_report"}]){
+      const c=await mount();await c.click(".interval-edit:nth-child(2)");await c.input("input[type=number]","18");await c.click(".save");
+      const {request_id,desired}=c.callService.mock.calls[0][2],confirmedEpoch="c".repeat(64);
+      const bad=c.report({scope_epoch:confirmedEpoch,scope_program:desired,save_operation:{request_id,scope_id:"program",status:"confirmed",...invalid}});
+      const later=c.report({scope_epoch:confirmedEpoch,scope_program:desired,save_operation:{request_id,scope_id:"program",status:"confirmed",evidence:"mqtt_report",confirmed_scope_epoch:confirmedEpoch}});
+      await Promise.all([bad,later]);
+      expect(c.root.querySelector(".save-status")?.getAttribute("data-status")).not.toBe("confirmed");
+      expect(c.root.querySelector(".review-scope")).not.toBeNull();
+      expect(c.root.querySelector(".discard")).not.toBeNull();
+      expect(c.callService).toHaveBeenCalledTimes(1);
+      c.card.remove();
+    }
   });
 });
