@@ -18,8 +18,8 @@ A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest ther
   </thead>
   <tbody>
     <tr>
-      <td align="center" valign="top"><a href="images/card-compact.png"><img src="images/card-compact.png" alt="Compact thermostat schedule card with day navigation chips, daily temperature graph and Copy day action" width="360"></a></td>
-      <td align="center" valign="top"><a href="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded thermostat schedule card with optional title, model, legend and weekday graph previews" width="360"></a></td>
+      <td align="center" valign="top"><a href="images/card-compact.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-compact-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-compact.png"><img src="images/card-compact.png" alt="Compact thermostat schedule card with day navigation chips, daily temperature graph and Copy day action" width="360"></picture></a></td>
+      <td align="center" valign="top"><a href="images/card-expanded.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-expanded-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded thermostat schedule card with optional title, model, legend and weekday graph previews" width="360"></picture></a></td>
     </tr>
   </tbody>
 </table>
@@ -34,27 +34,27 @@ A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest ther
 <summary>More screenshots: interval editing, copying, mobile layout and card settings</summary>
 
 <p align="center">
-  <a href="images/card-selected.png"><img src="images/card-selected.png" alt="Selected schedule interval with diagonal hatching, emphasized handles and contextual editing controls" width="300"></a>
-  <a href="images/card-copy.png"><img src="images/card-copy.png" alt="Copy day mode with pinned source, checked target day chips and inline full-day replacement review" width="300"></a>
+  <a href="images/card-selected.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-selected-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-selected.png"><img src="images/card-selected.png" alt="Selected schedule interval with diagonal hatching, emphasized handles and contextual editing controls" width="300"></picture></a>
+  <a href="images/card-copy.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-copy-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-copy.png"><img src="images/card-copy.png" alt="Copy day mode with pinned source, checked target day chips and inline full-day replacement review" width="300"></picture></a>
   <br>
   <sub>Selected interval · Review and apply a copy as local drafts</sub>
 </p>
 
 <p align="center">
-  <a href="images/card-mobile.png"><img src="images/card-mobile.png" alt="Mobile schedule card with responsive day navigation and daily temperature graph" width="210"></a>
+  <a href="images/card-mobile.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-mobile-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-mobile.png"><img src="images/card-mobile.png" alt="Mobile schedule card with responsive day navigation and daily temperature graph" width="210"></picture></a>
   <br>
   <sub>Responsive mobile layout</sub>
 </p>
 
 <p align="center">
-  <a href="images/card-editor.png"><img src="images/card-editor.png" alt="Home Assistant card settings with schedule entity selector and five independent display toggles" width="400"></a>
+  <a href="images/card-editor.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-editor-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-editor.png"><img src="images/card-editor.png" alt="Home Assistant card settings with schedule entity selector and five independent display toggles" width="400"></picture></a>
   <br>
   <sub>Card configuration: five independent options; quick selection appears in copy mode</sub>
 </p>
 
 </details>
 
-Screenshots are real renders of the dashboard card using synthetic schedules and simulated Home Assistant state, not captures from a household installation. The current-time marker uses a simulated clock.
+Screenshots are real renders of the dashboard card using synthetic schedules and simulated Home Assistant state, not captures from a household installation. The current-time marker uses a simulated clock. On GitHub, screenshots follow the selected light or dark theme.
 
 The integration uses Home Assistant's existing MQTT connection. Each thermostat continues to execute its own native schedule; Home Assistant does not run a separate heating automation. The thermostat must already be in the appropriate native schedule/auto mode. Saving a plan never switches the mode or changes the live setpoint.
 
