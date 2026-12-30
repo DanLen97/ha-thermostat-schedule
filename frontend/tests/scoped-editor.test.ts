@@ -167,4 +167,25 @@ describe("complete shared program",()=>{
     expect(c.root.querySelector<HTMLButtonElement>(".save")?.disabled).toBe(false);
     expect(c.callService).not.toHaveBeenCalled();
   });
+  it("routes an enlarged boundary hit overlapping a visible short-interval temperature dot to the visible handle",async()=>{
+    const c=await mount();const short={...program,weekdays:weekdays.map((s,i)=>i===1?{...s,start_minute:406}:s)};
+    await c.report({scope_program:short});
+    const graph=c.root.querySelector<SVGSVGElement>("svg.interactive-chart")!;
+    graph.getBoundingClientRect=()=>({x:0,y:0,left:0,right:400,top:0,bottom:139,width:400,height:139,toJSON:()=>({})});
+    const dot=c.root.querySelector<SVGCircleElement>('.temperature-handle[data-index="1"] .handle-dot')!;
+    const x=Number(dot.getAttribute("cx")),y=Number(dot.getAttribute("cy"));
+    const overlapping=[...graph.querySelectorAll<SVGRectElement>("rect.handle-hit")].find(r=>x>Number(r.getAttribute("x")) && x<Number(r.getAttribute("x"))+Number(r.getAttribute("width")) && y>Number(r.getAttribute("y")) && y<Number(r.getAttribute("y"))+Number(r.getAttribute("height")))!;
+    expect(overlapping).toBeDefined();
+    const pointer=(target:Element,type:string,clientX:number,clientY:number)=>{
+      const event=new MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientX,clientY});
+      Object.defineProperties(event,{pointerId:{value:1},isPrimary:{value:true}});
+      target.dispatchEvent(event);
+    };
+    pointer(overlapping,"pointerdown",x,y);await c.card.updateComplete;
+    pointer(graph,"pointermove",x,y-12.5);await c.card.updateComplete;
+    pointer(graph,"pointerup",x,y-12.5);await c.card.updateComplete;
+    expect(c.root.querySelector<HTMLInputElement>("input[type=time]")?.value).toBe("06:46");
+    expect(c.root.querySelector<HTMLInputElement>("input[type=number]")?.value).toBe("17");
+    expect(c.callService).not.toHaveBeenCalled();
+  });
 });

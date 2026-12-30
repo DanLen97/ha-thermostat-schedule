@@ -990,6 +990,38 @@ export class ThermostatScheduleCard extends LitElement {
     const intervals=plan.map((segment,index)=>({...segment,end:plan[index+1]?.start_minute ?? 1440}));
     const path = intervals.map((segment,index)=>`${index === 0 ? "M"+x(0)+" "+y(segment.temperature) : "V"+y(segment.temperature)} H${x(segment.end)}`).join(" ");
     const timeLabel = currentMinute === undefined ? "" : (locale.startsWith("de") ? "Aktuelle Uhrzeit " : "Current time ") + minuteLabel(currentMinute);
+    // Enlarged touch targets overlap for short intervals. Keep every invisible
+    // target beneath all visible handles, then resolve overlapping candidates
+    // using the actual pointer position rather than SVG painter order.
+    const handles: {kind:DragKind;index:number;x:number;y:number;strong:boolean}[] = intervals.flatMap((segment,index)=>{
+      const temperature={kind:"temperature" as const,index,x:(x(segment.start_minute)+x(segment.end))/2,y:y(segment.temperature),strong:index===selected};
+      return index>0 ? [{kind:"boundary" as const,index,x:x(segment.start_minute),y:bottom,strong:selected!==undefined&&(index===selected||index===selected+1)},temperature] : [temperature];
+    });
+    function routeHandle(event:PointerEvent,fallback:typeof handles[number]){
+      if(!dragStart) return;
+      const target=event.currentTarget as SVGElement;
+      const graph=target.closest("svg");
+      const rect=graph?.getBoundingClientRect();
+      let chosen=fallback;
+      // Direct group activation remains a valid fallback; pointer hit on a
+      // concrete mark/region is resolved in viewBox coordinates.
+      if(rect?.width && rect.height && event.target!==event.currentTarget){
+        const scale=Math.min(rect.width/400,rect.height/139);
+        const px=(event.clientX-rect.left-(rect.width-400*scale)/2)/scale;
+        const py=(event.clientY-rect.top-(rect.height-139*scale)/2)/scale;
+        const candidates=handles.flatMap(handle=>{
+          const dx=Math.abs(px-handle.x),dy=Math.abs(py-handle.y),distance=Math.hypot(dx,dy);
+          const hit=handle.kind==="boundary" ? dx<=12&&dy<=14 : distance<=15;
+          if(!hit) return [];
+          const stroke=handle.strong ? 1.175 : .8;
+          const visible=handle.kind==="boundary" ? dx<=3.5+stroke&&dy<=7+stroke : distance<=4.3+stroke;
+          return [{handle,visible,distance}];
+        });
+        candidates.sort((a,b)=>Number(b.visible)-Number(a.visible)||a.distance-b.distance||Number(b.handle.strong)-Number(a.handle.strong));
+        chosen=candidates[0]?.handle??fallback;
+      }
+      dragStart(event,chosen.kind,chosen.index,low,high);
+    }
     return html`<div class="chart">
       <svg class=${dragStart ? "interactive-chart" : ""} viewBox="0 0 400 139" role="img" aria-label=${day + (locale.startsWith("de") ? ": Temperatur-Zeitplan" : ": temperature schedule") + (timeLabel ? ". " + timeLabel : "")} xmlns="http://www.w3.org/2000/svg"
         @pointermove=${(event:PointerEvent)=>this.moveDrag(event)}
@@ -1014,19 +1046,16 @@ export class ThermostatScheduleCard extends LitElement {
         ${currentMinute !== undefined ? svg`<g class="now-overlay" pointer-events="none" aria-hidden="true"><line class="current-time-marker" x1=${x(currentMinute)} x2=${x(currentMinute)} y1=${top} y2=${bottom} pointer-events="none"><title>${timeLabel}</title></line>
           <path class="now-triangle" d=${"M "+(x(currentMinute)-3.5)+" 3 H "+(x(currentMinute)+3.5)+" L "+x(currentMinute)+" 10 Z"} pointer-events="none"/>
         </g>` : nothing}
-        ${dragStart ? intervals.map((segment,index)=>svg`<g>
-          ${index>0 ? svg`<line class="boundary-guide" x1=${x(segment.start_minute)} x2=${x(segment.start_minute)} y1=${top} y2=${bottom}/>
-            <g class=${"boundary-handle"+(selected!==undefined && (index===selected || index===selected+1)?" strong":"")} data-index=${index} @pointerdown=${(event:PointerEvent)=>dragStart(event,"boundary",index,low,high)} @click=${(event:Event)=>event.stopPropagation()}>
-              <title>${locale.startsWith("de") ? "Startzeit verschieben" : "Drag start time"}: ${minuteLabel(segment.start_minute)}</title>
-              <rect class="handle-hit" x=${x(segment.start_minute)-12} y=${bottom-14} width="24" height="28" rx="4"/>
-              <rect class="handle-dot" x=${x(segment.start_minute)-3.5} y=${bottom-7} width="7" height="14" rx="2"/>
-            </g>` : nothing}
-          <g class=${"temperature-handle"+(index===selected?" strong":"")} data-index=${index} @pointerdown=${(event:PointerEvent)=>dragStart(event,"temperature",index,low,high)} @click=${(event:Event)=>event.stopPropagation()}>
-            <title>${locale.startsWith("de") ? "Temperatur verschieben" : "Drag temperature"}: ${number(segment.temperature)} °C</title>
-            <circle class="handle-hit" cx=${(x(segment.start_minute)+x(segment.end))/2} cy=${y(segment.temperature)} r="15"/>
-            <circle class="handle-dot" cx=${(x(segment.start_minute)+x(segment.end))/2} cy=${y(segment.temperature)} r="4.3"/>
-          </g>
-        </g>`) : nothing}
+        ${dragStart ? svg`
+          ${handles.filter(h=>h.kind==="boundary").map(h=>svg`<line class="boundary-guide" x1=${h.x} x2=${h.x} y1=${top} y2=${bottom}/>`)}
+          ${handles.map(h=>svg`<g class=${h.kind==="boundary"?"boundary-hit":"temperature-hit"} data-index=${h.index} aria-hidden="true" @pointerdown=${(event:PointerEvent)=>routeHandle(event,h)} @click=${(event:Event)=>event.stopPropagation()}>
+            ${h.kind==="boundary"?svg`<rect class="handle-hit" x=${h.x-12} y=${h.y-14} width="24" height="28" rx="4"/>`:svg`<circle class="handle-hit" cx=${h.x} cy=${h.y} r="15"/>`}
+          </g>`)}
+          ${[...handles].sort((a,b)=>Number(a.strong)-Number(b.strong)).map(h=>svg`<g class=${(h.kind==="boundary"?"boundary-handle":"temperature-handle")+(h.strong?" strong":"")} data-index=${h.index} @pointerdown=${(event:PointerEvent)=>routeHandle(event,h)} @click=${(event:Event)=>event.stopPropagation()}>
+            <title>${h.kind==="boundary"?(locale.startsWith("de")?"Startzeit verschieben":"Drag start time") + ": "+minuteLabel(intervals[h.index].start_minute):(locale.startsWith("de")?"Temperatur verschieben":"Drag temperature")+": "+number(intervals[h.index].temperature)+" °C"}</title>
+            ${h.kind==="boundary"?svg`<rect class="handle-dot" x=${h.x-3.5} y=${h.y-7} width="7" height="14" rx="2"/>`:svg`<circle class="handle-dot" cx=${h.x} cy=${h.y} r="4.3"/>`}
+          </g>`)}
+        ` : nothing}
       </svg>
       <ul class="interval-list">${intervals.map(segment=>html`<li>${minuteLabel(segment.start_minute)}–${minuteLabel(segment.end)}: ${number(segment.temperature)} °C</li>`)}</ul>
       ${edit || selected !== undefined ? html`<div class="interval-controls" role="group" aria-label=${locale.startsWith("de") ? "Intervalle bearbeiten" : "Edit intervals"}>${fields.map((field,i)=>html`<button type="button" class="interval-edit" aria-pressed=${String(i === selected)} ?disabled=${!edit || !!this.drag} @click=${()=>edit?.(i)}>${field.time || "–"} · ${field.temperature && Number.isFinite(Number(field.temperature)) ? number(Number(field.temperature)) : "–"}°</button>`)}</div>` : nothing}
@@ -1098,8 +1127,8 @@ export class ThermostatScheduleCard extends LitElement {
     .selection-hatch,.hatch-line,.now-overlay {pointer-events:none;}
     .interval-controls {display:flex;flex-wrap:wrap;gap:4px;}
     .boundary-guide {stroke:var(--primary-color,#03a9f4);stroke-width:1;stroke-dasharray:3 3;opacity:.5;pointer-events:none;}
-    .boundary-handle {cursor:ew-resize;touch-action:none;}
-    .temperature-handle {cursor:ns-resize;touch-action:none;}
+    .boundary-handle,.boundary-hit {cursor:ew-resize;touch-action:none;}
+    .temperature-handle,.temperature-hit {cursor:ns-resize;touch-action:none;}
     .handle-hit {fill:transparent;}
     .handle-dot {fill:var(--card-background-color,#fff);stroke:var(--primary-color,#03a9f4);stroke-width:1.6;}
     .strong .handle-dot {stroke-width:2.35;fill:color-mix(in srgb,var(--primary-color,#03a9f4) 6%,var(--card-background-color,#fff));}
