@@ -461,7 +461,7 @@ async def test_failed_scope_cannot_overlap_a_still_active_transport(hass, mqtt_m
     await deliver(hass, NAME, {"programming_mode": TARGET.rsplit("  ", 1)[0]})
     assert attrs(hass, entity_id)["save_operation"]["status"] == "error"
     await establish(hass)
-    assert attrs(hass, entity_id)["scope_write_eligible"] is True
+    assert attrs(hass, entity_id)["scope_write_eligible"] is False
     with pytest.raises(HomeAssistantError):
         await save(hass, entity_id, hass_admin_user, request_id="second")
     mqtt_mock.async_publish.assert_called_once()
@@ -470,6 +470,9 @@ async def test_failed_scope_cannot_overlap_a_still_active_transport(hass, mqtt_m
     await hass.async_block_till_done()
     assert attrs(hass, entity_id)["save_operation"]["status"] == "error"
     mqtt_mock.async_publish.side_effect = None
+    await deliver(hass, NAME, {"programming_mode": PROGRAM})
+    assert attrs(hass, entity_id)["scope_write_eligible"] is False
+    await establish(hass)
     await save(hass, entity_id, hass_admin_user, request_id="explicit-new-review")
     assert attrs(hass, entity_id)["save_operation"]["request_id"] == "explicit-new-review"
     assert mqtt_mock.async_publish.call_count == 2
@@ -509,3 +512,53 @@ async def test_duplicate_program_json_cannot_authorize_or_confirm(hass, mqtt_moc
     await deliver(hass, NAME, {"programming_mode": TARGET})
     assert attrs(hass, entity_id)["save_operation"]["status"] == "error"
     mqtt_mock.async_publish.assert_called_once()
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["returned", "cancelled", "error"])
+async def test_reload_cannot_overlap_old_transport_or_reuse_during_publish_baseline(hass, mqtt_mock, brt_sensor, hass_admin_user, outcome):
+    import asyncio
+    entry, entity_id = brt_sensor
+    await establish(hass)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def delayed(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        if outcome == "error":
+            raise HomeAssistantError("synthetic old publish failure")
+
+    mqtt_mock.async_publish.side_effect = delayed
+    task = asyncio.create_task(hass.services.async_call(DOMAIN, "save_scope", save_data(hass, entity_id),
+        blocking=True, context=Context(user_id=hass_admin_user.id)))
+    await entered.wait()
+    try:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        await deliver(hass, "bridge/devices", [metadata()])
+        await deliver(hass, "bridge/info", verified_info())
+        await establish(hass)
+        assert not task.done()
+        assert attrs(hass, entity_id)["scope_write_eligible"] is False
+        with pytest.raises(HomeAssistantError):
+            await save(hass, entity_id, hass_admin_user, request_id="overlap")
+        mqtt_mock.async_publish.assert_called_once()
+    finally:
+        release.set()
+        if outcome == "cancelled":
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        elif outcome == "error":
+            with pytest.raises(HomeAssistantError):
+                await task
+        else:
+            await task
+        await hass.async_block_till_done()
+    assert attrs(hass, entity_id)["scope_write_eligible"] is False
+    await deliver(hass, NAME, {"programming_mode": PROGRAM})
+    assert attrs(hass, entity_id)["scope_write_eligible"] is False
+    await establish(hass)
+    assert attrs(hass, entity_id)["scope_write_eligible"] is True
+    mqtt_mock.async_publish.side_effect = None
+    await save(hass, entity_id, hass_admin_user, request_id="new-explicit-review")
+    assert mqtt_mock.async_publish.call_count == 2

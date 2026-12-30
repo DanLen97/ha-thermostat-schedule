@@ -21,6 +21,8 @@ from .provenance import DirectReportPolicy, strict_json_loads
 from .scope import ProgramScope, SCOPE_ID, SCOPE_GROUPS
 
 SAVE_TIMEOUT = 30
+# HA-lifetime ownership survives replacing a config-entry sensor during reload.
+DATA_PUBLISH_ATTEMPTS = f"{DOMAIN}_publish_attempts"
 _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -71,7 +73,6 @@ class ThermostatScheduleSensor(SensorEntity):
         self._save_operation = None
         self._pending_plan = None
         self._save_attempt: object | None = None
-        self._publish_in_flight: object | None = None
         self._cancel_timeout = None
         self._bridge_topic = f"{data[CONF_BASE_TOPIC]}/bridge/state"
         self._scope = ProgramScope() if definition.scope_codec is not None else None
@@ -144,11 +145,17 @@ class ThermostatScheduleSensor(SensorEntity):
             return "waiting_for_fresh_midnight_week"
         return "ready"
 
+    def _publish_blocked(self):
+        """An unresolved transport not belonging to the current pending save."""
+        attempt = self.hass.data.get(DATA_PUBLISH_ATTEMPTS, {}).get(self._identity.key)
+        return attempt is not None and attempt is not self._save_attempt
+
     def _write_binding_ready(self):
         return (self.available and self._identity_verified and self._binding_complete
                 and self._desired_record is not None and self._matches_profile(self._desired_record)
                 and (self._report_policy is None or (
-                    self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True and self._report_policy.ready)))
+                    self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True and self._report_policy.ready
+                    and not self._publish_blocked())))
 
     def _effective_scope_eligible(self):
         return self._scope is not None and self._scope.eligible and self._write_binding_ready()
@@ -181,6 +188,7 @@ class ThermostatScheduleSensor(SensorEntity):
             # Guarded profiles depend on the complete native write scope.
             # An uncertain save or gate loss requires new evidence for every
             # dependent report, not repeated use of the other old baselines.
+            self._report_policy.reset()
             self._invalidate_write_baselines()
         if self._cancel_timeout:
             self._cancel_timeout()
@@ -195,9 +203,6 @@ class ThermostatScheduleSensor(SensorEntity):
             scope_field: self._save_operation[scope_field],
             "status": status,
         }
-        if status == "error" and self._scope is not None:
-            self._report_policy.reset()
-            self._scope.invalidate()
         if error:
             self._save_operation["error"] = error
         if evidence:
@@ -273,7 +278,7 @@ class ThermostatScheduleSensor(SensorEntity):
             raise ServiceValidationError("Thermostat device identity changed; review the schedule")
         if not self._effective_scope_eligible() or not mqtt.is_connected(self.hass):
             raise ServiceValidationError("Wait for a complete eligible program report")
-        if self._pending_plan is not None or self._publish_in_flight is not None:
+        if self._pending_plan is not None:
             raise ServiceValidationError("A schedule save is already pending")
         if self._save_operation and self._save_operation["request_id"] == request_id:
             raise ServiceValidationError("Duplicate schedule save request")
@@ -284,14 +289,12 @@ class ThermostatScheduleSensor(SensorEntity):
         await self._async_publish_plan(target, payload, request_id, "scope_id", SCOPE_ID)
 
     async def _async_publish_plan(self, target, payload, request_id, field, scope_name):
-        self._pending_plan = target
+        attempts = self.hass.data.setdefault(DATA_PUBLISH_ATTEMPTS, {})
+        key = self._identity.key
+        if key in attempts:
+            raise ServiceValidationError("A previous schedule publish is still in progress")
         attempt = object()
-        self._publish_in_flight = attempt
-        self._save_attempt = attempt
-        self._publish_succeeded = False
-        self._matching_report = False
-        self._save_operation = {"request_id": request_id, field: scope_name, "status": "pending"}
-        self.async_write_ha_state()
+        attempts[key] = attempt
 
         @callback
         def on_timeout(_now):
@@ -301,8 +304,14 @@ class ThermostatScheduleSensor(SensorEntity):
                     self._report_policy.reset()
                 self._finish_save("error", error="Timed out waiting for a matching MQTT report")
 
-        self._cancel_timeout = async_call_later(self.hass, SAVE_TIMEOUT, on_timeout)
         try:
+            self._pending_plan = target
+            self._save_attempt = attempt
+            self._publish_succeeded = False
+            self._matching_report = False
+            self._save_operation = {"request_id": request_id, field: scope_name, "status": "pending"}
+            self.async_write_ha_state()
+            self._cancel_timeout = async_call_later(self.hass, SAVE_TIMEOUT, on_timeout)
             async with asyncio.timeout(10):
                 await mqtt.async_publish(self.hass, self._command_topic, json.dumps(payload),
                                          qos=0, retain=False)
@@ -315,8 +324,10 @@ class ThermostatScheduleSensor(SensorEntity):
                 raise
             raise HomeAssistantError("MQTT schedule publish failed") from exc
         finally:
-            if self._publish_in_flight is attempt:
-                self._publish_in_flight = None
+            # Never release at entity unload or pending-operation failure: the
+            # old coroutine may still dispatch. Only its own finally may release.
+            if attempts.get(key) is attempt:
+                del attempts[key]
         # A report can arrive before async_publish resolves. Accept it only
         # after transport success, and only while this same operation is pending.
         if self._save_attempt is attempt:
@@ -349,10 +360,16 @@ class ThermostatScheduleSensor(SensorEntity):
                 self._finish_save("error", error="Invalid or ambiguous MQTT state report")
                 self.async_write_ha_state()
             return
+        blocked = self._report_policy is not None and self._publish_blocked()
+        if blocked:
+            # Reports while an old transport is unresolved are display-only.
+            # Require a fresh telemetry barrier and report(s) after its release.
+            self._report_policy.reset()
+            self._invalidate_write_baselines()
         if self._scope is not None:
             direct = self._report_policy.observe_message(payload, message.retain,
                 self.available and self._identity_verified and self._binding_complete
-                and self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True)
+                and self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True and not blocked)
             self._scope.observe(payload, direct=direct)
             if self._scope.codec is not None and self._profile.direct_report_keys.intersection(payload):
                 if not self._scope.eligible:
@@ -373,9 +390,9 @@ class ThermostatScheduleSensor(SensorEntity):
         if self._report_policy is not None:
             direct = self._report_policy.observe_message(payload, message.retain,
                 self.available and self._identity_verified and self._binding_complete
-                and self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True)
+                and self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True and not blocked)
         if not updates:
-            if self._report_policy is not None and policy_was_ready != self._report_policy.ready:
+            if self._report_policy is not None and (blocked or policy_was_ready != self._report_policy.ready):
                 self.async_write_ha_state()
             return
         for day, plan in updates.items():
