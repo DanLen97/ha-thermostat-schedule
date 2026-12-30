@@ -1,0 +1,1448 @@
+{
+  "AVATTO::ME168_AVATTO": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "AVATTO::TRV26": [
+    "blocked_duplicate_dp_and_ambiguous_end_boundary",
+    "DP21 holiday_temperature before schedule_friday; generic report first-match routing cannot safely report Friday. Example ends 24:00, start/end unclear.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/avatto.ts#L226-L262"
+    ]
+  ],
+  "AVATTO::TRV60_thermostat": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "AVATTO::TS0601_thermostat_14": [
+    "blocked_docs_converter_count_conflict",
+    "Six placeholders, exact4 setter.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "AVATTO::ZWT100": [
+    "conditional_grouped_mapping_unresolved",
+    "Full 24-field/32-byte program, preserve both raw banks and grouping; calendar mapping, midnight/carry and actual report semantics unresolved.",
+    "grouped-schedule-audit.md"
+  ],
+  "Alecto::SMART-HEAT10": [
+    "unsupported_no_schedule_setter",
+    "shared legacy decoder only",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/alecto.ts#L11-L35"
+    ]
+  ],
+  "Aqara::SRTS-A01": [
+    "blocked_selected_day_group",
+    "One selected-days program with four events, midnight wrap and minimum spacing; nonselected days lack full normalized heating profile.",
+    "grouped-schedule-audit.md"
+  ],
+  "Aqara::WT-A03E": [
+    "blocked_staged_preset_ota",
+    "Temperature presets, staged upload/clear triggers and custom OTA lifecycle are not normal independent day writes. Independent-day audit: Weekly day text belongs to staged preset schedule; explicit bank/status workflow required.",
+    "grouped-schedule-audit.md",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/lumi.ts#L5874",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/lumi.ts#L6075-L6204"
+    ],
+    [
+      "daily-schedule-profiles.json"
+    ]
+  ],
+  "Aqara::ZNYB01LM": [
+    "unsupported_non_schedule_transition",
+    "Only generic light transition from bathroom heater's light extension; no editable weekly heating-plan contract.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/lumi.ts#L189-L202"
+    ]
+  ],
+  "Atlantic Group::100050768800": [
+    "unsupported_non_schedule_transition",
+    "Radiator-with-light extension adds generic light transition; no detected heating schedule data contract.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/atlantic.ts#L298-L304"
+    ]
+  ],
+  "Atlantic Group::GW003-AS-IN-TE-FC": [
+    "unsupported_mode_only",
+    "Programming operation enum selects setpoint/schedule/schedule-with-preheat/eco; no native plan transitions exposed or paired schedule codec.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/atlantic.ts#L140-L167"
+    ]
+  ],
+  "Beok::BOT-R9V-ZB": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Bosch::BTH-RA": [
+    "conditional_codec_verified",
+    "Explicit 1–10 transitions, 5–30 C in 0.1 steps, 1-minute wire, prior day final applies until next first. All seven fresh valid explicit midnight-start reports required for restricted write subset. Target CAS and backend guard; never synthesize midnight or write adjacent day. Setter readback retries, no optimistic returned state.",
+    "daily-schedule-profiles.json",
+    {
+      "min_transitions": 1,
+      "max_transitions": 10,
+      "temperature_limits_c": [
+        5,
+        30
+      ],
+      "temperature_step_c": 0.1,
+      "native_time_step_min": 1,
+      "access_mask": 7,
+      "property": "weekly_schedule_<day>",
+      "confirmation": "actual device report from read-back; no optimistic returned state",
+      "first_start": "conditional all seven exactly 00:00, no synthesis"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/bosch.ts#L4230-L4500"
+    ]
+  ],
+  "Bosch::BTH-RM230Z": [
+    "conditional_evidence_required",
+    "heat-only weekly expose STATE/SET/GET; not BTH-RA per-day contract; native slot count, temperature/time limits, start/carry and fresh response correlation require device-specific evidence; no current write support",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/bosch.ts#L791-L850"
+    ]
+  ],
+  "Danfoss::014G2461": [
+    "blocked_missing_schedule_bounds_and_carry",
+    "Up to 6, day-bit write and GET, centidegree wire, example first 06:00. Missing schedule-specific temperature limits and pre-first-transition carry semantics; climate limits alone insufficient. Optimistic state echo.",
+    "daily-schedule-profiles.json",
+    {
+      "max_transitions": 6,
+      "access_mask": 7,
+      "property": "schedule_<day>",
+      "wire_resolution_c": 0.01,
+      "wire_resolution_min": 1
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/danfoss.ts#L1005-L1061",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/danfoss.ts#L1498-L1578"
+    ]
+  ],
+  "Danfoss::Icon2": [
+    "unsupported_readonly_schedule_flag",
+    "Per-endpoint schedule_type_used is STATE_GET regular/vacation selection, not writable schedule transitions. Do not query or infer weekly program.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/danfoss.ts#L1144-L1151"
+    ]
+  ],
+  "ENGO::E25-BATB": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "ENGO::E40": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "ENGO::EONE": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "ENGO::EONE-230W": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "ENGO::EONE-BATB": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "ETOP::HT-08": [
+    "blocked_scale_bounds",
+    "Note-only weekly object with report DP101; accepted temperature input scale and schedule-specific bounds unresolved.",
+    "grouped-schedule-audit.md"
+  ],
+  "ETOP::HT-10": [
+    "blocked_scale_bounds",
+    "Note-only weekly object with report DP101; accepted temperature input scale and schedule-specific bounds unresolved.",
+    "grouped-schedule-audit.md"
+  ],
+  "Ecobuy Well::ME173": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "ElectSmart::PRO-900Z": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Essentials::_TZE200_i48qyn9s": [
+    "unsupported_override_only",
+    "DP105 schedule_override_setpoint is a scalar temperature, not a plan. Auto mode alone does not establish a native MQTT weekly schedule.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/essentials.ts#L71-L125"
+    ]
+  ],
+  "Fontastic::_TYST11_yfmeg60f": [
+    "unsupported_state_only",
+    "DP123–129 decoder only; state-only access; no writes.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/fontastic.ts#L10-L75"
+    ]
+  ],
+  "Gluon::ST001": [
+    "blocked_report_key_bounds",
+    "Report returns schedule instead of exposed schedule_text; bounds and heat-only semantics unresolved.",
+    "grouped-schedule-audit.md"
+  ],
+  "HZC Electric::T000R_ZG": [
+    "unsupported_holiday_timer_only",
+    "Numeric holiday_time refers to holiday timing, not complete weekly day intervals.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hzc_electric.ts#L91"
+    ]
+  ],
+  "HeatHUB::HHST001": [
+    "blocked_unit_and_day_semantics",
+    "C 5–45 scale10, F 32–104 scale1 via temperature_scale. Setter rejects unknown unit. Optimistic false; needs unit-scoped CAS, start/rollover not proven.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        45
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "non_optimistic_report",
+      "unit_scope": "C/F"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L2748-L2768",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L25106-L25113"
+    ]
+  ],
+  "Hive::OTR1": [
+    "blocked_undocumented_schedule",
+    "generic FZ/TZ only; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hive.ts#L377-L427"
+    ]
+  ],
+  "Hive::SLR1": [
+    "blocked_undocumented_schedule",
+    "generic FZ/TZ only; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hive.ts#L170-L220"
+    ]
+  ],
+  "Hive::SLR1b": [
+    "blocked_undocumented_schedule",
+    "generic FZ/TZ only; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hive.ts#L222-L272"
+    ]
+  ],
+  "Hive::SLR1c": [
+    "blocked_undocumented_schedule",
+    "generic FZ/TZ only; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hive.ts#L274-L324"
+    ]
+  ],
+  "Hive::SLR1d": [
+    "blocked_undocumented_schedule",
+    "generic FZ/TZ only; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hive.ts#L326-L375"
+    ]
+  ],
+  "Hive::SLR2": [
+    "blocked_undocumented_schedule",
+    "heat/hot-water, no endpoint scope proof; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hive.ts#L429-L518"
+    ]
+  ],
+  "Hive::SLR2b": [
+    "blocked_undocumented_schedule",
+    "heat/hot-water, no endpoint scope proof; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hive.ts#L518-L607"
+    ]
+  ],
+  "Hive::SLR2c": [
+    "blocked_undocumented_schedule",
+    "heat/hot-water, no endpoint scope proof; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/hive.ts#L607"
+    ]
+  ],
+  "Immax::07703L": [
+    "blocked_scale_bounds",
+    "Equivalent legacy report/weekly setter family; accepted temperature scale and native schedule bounds unresolved.",
+    "grouped-schedule-audit.md"
+  ],
+  "LUX::KN-Z-WH1-B04": [
+    "blocked_undocumented_schedule",
+    "generic FZ/TZ only, heat/cool; generic ZCL converter presence does not establish a documented schedule payload or native bounds",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/lux.ts#L10-L49"
+    ]
+  ],
+  "Leviton::RC-2000WH": [
+    "blocked_no_schedule_report",
+    "generic TZ, thermostat/fan FZ, no weekly expose/decoder",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/leviton.ts#L125-L166"
+    ]
+  ],
+  "MAZDA::TR-M2Z": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Moes::BHT-002": [
+    "conditional_atomic_full_week",
+    "Exact 36 fields for weekdays/Sat/Sun; strict four distinct starts from midnight per group, whole raw program CAS, one full DP101, no cache defaults.",
+    "grouped-schedule-audit.md"
+  ],
+  "Moes::BRT-100-TRV": [
+    "conditional_integer_only_full_week",
+    "Twelve slots grouped 4+4+4; converter truncates fractional temperatures, restrict only fully reversible integer baselines with explicit full-week CAS.",
+    "grouped-schedule-audit.md"
+  ],
+  "Moes::ZHT-002": [
+    "blocked_unexposed_bytes",
+    "DP68 full 48 positions but only 36 exposed; unexplained offsets, zero defaults, incomplete raw semantics.",
+    "grouped-schedule-audit.md"
+  ],
+  "Moes::ZHT-PT01-M-MS": [
+    "blocked_opaque_raw_program",
+    "DPs65–71 raw week_program_1..7, not exposed",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/moes.ts#L2275-L2384"
+    ]
+  ],
+  "Moes::ZHT-S01": [
+    "blocked_cross_device_cache",
+    "Process-global cache, factory defaults and intermediate full 24-byte writes; half-degree exposure contradicts raw byte.",
+    "grouped-schedule-audit.md"
+  ],
+  "Moes::ZHT-S03": [
+    "blocked_implicit_cross_bank",
+    "DP67 writes both banks with cached other bank and ambiguous branch when two keys supplied.",
+    "grouped-schedule-audit.md"
+  ],
+  "Moes::ZTRV-S01": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Namron::4512795": [
+    "unsupported_mode_only",
+    "Only schedule enable, work_days and snooze; no program transitions.",
+    "grouped-schedule-audit.md"
+  ],
+  "Namron::4566702": [
+    "unsupported_state_only",
+    "week_program_schedule reports on local edit; not writable.",
+    "grouped-schedule-audit.md"
+  ],
+  "Nedis::ZBHTR20WT": [
+    "unsupported_mode_only",
+    "DP108 schedule_mode is an on/off switch, with no plan slots exposed.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/nedis.ts#L11-L51"
+    ]
+  ],
+  "OWON::PCT504": [
+    "unsupported_mode_only",
+    "Programming operation enum contains setpoint/eco and lacks editable weekly plan report/write in pinned definition.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/owon.ts#L1195"
+    ]
+  ],
+  "Powernity / Xanlite::PO-BOCO-ELEC": [
+    "blocked_non_temperature_schedule",
+    "Mode/HH:MM/mode, comfort, off, eco, antifrost etc, 5-minute wire, documented max9. Numeric temps cannot represent mode behavior.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2707-L2762"
+    ]
+  ],
+  "Powernity::PO-THCO-EAU": [
+    "unsupported_holiday_setpoint_only",
+    "Scalar holiday_temperature is not schedule data; no native weekly program codec detected.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L11727"
+    ]
+  ],
+  "SONOFF::TP-WGZBA": [
+    "blocked_bank_scope",
+    "First midnight, up to 12, 5–30 C, selected edit group distinct from active group; require explicit bank identity CAS and status.",
+    "daily-schedule-profiles.json",
+    {
+      "max_transitions": 12,
+      "temperature_limits_c": [
+        5,
+        30
+      ],
+      "temperature_step_c": 0.5,
+      "wire_resolution_min": 1,
+      "access_mask": 7
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sonoff.ts#L2970-L3195",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sonoff.ts#L3886-L4118"
+    ]
+  ],
+  "SONOFF::TRV-ZBL": [
+    "blocked_bank_scope",
+    "First midnight, up to 12, 5–30 C, selected edit group distinct from active group; require explicit bank identity CAS and status.",
+    "daily-schedule-profiles.json",
+    {
+      "max_transitions": 12,
+      "temperature_limits_c": [
+        5,
+        30
+      ],
+      "temperature_step_c": 0.5,
+      "wire_resolution_min": 1,
+      "access_mask": 7
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sonoff.ts#L2970-L3195",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sonoff.ts#L3886-L4118"
+    ]
+  ],
+  "SONOFF::TRV-ZBT": [
+    "blocked_bank_scope",
+    "First midnight, up to 12, 5–30 C, selected edit group distinct from active group; require explicit bank identity CAS and status.",
+    "daily-schedule-profiles.json",
+    {
+      "max_transitions": 12,
+      "temperature_limits_c": [
+        5,
+        30
+      ],
+      "temperature_step_c": 0.5,
+      "wire_resolution_min": 1,
+      "access_mask": 7
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sonoff.ts#L2970-L3195",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sonoff.ts#L3886-L4118"
+    ]
+  ],
+  "SONOFF::TRVZB": [
+    "existing_supported",
+    "1–6, 4–35 C at 0.5, minute wire, explicit first midnight. Existing supported adapter, no additional model alias.",
+    "daily-schedule-profiles.json",
+    {
+      "min_transitions": 1,
+      "max_transitions": 6,
+      "temperature_limits_c": [
+        4,
+        35
+      ],
+      "temperature_step_c": 0.5,
+      "native_time_step_min": 1,
+      "access_mask": 3,
+      "property": "weekly_schedule_<day>",
+      "confirmation": "optimistic_or_report",
+      "first_start": "required 00:00"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sonoff.ts#L2780-L2968"
+    ]
+  ],
+  "Salus Controls::FC600": [
+    "blocked_no_schedule_report",
+    "generic TZ but thermostat/fan FZ, no weekly expose/decoder",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/salus_controls.ts#L306-L389"
+    ]
+  ],
+  "Saswell::SEA801-Zigbee/SEA802-Zigbee": [
+    "blocked_scale_report_mode",
+    "Note scale contradicts encoder, missing report metadata, implicit seven-day schedule-mode write.",
+    "grouped-schedule-audit.md"
+  ],
+  "Sber::SBDV-00205": [
+    "blocked_report_freshness",
+    "Per-day SET max 10 transitions, minute resolution and 1–50 C/0.5 C, but read reports merge new day into cached complete weekly_schedule; cannot establish per-day freshness or match target confirmation. Unknown midnight/carry; never force GET or clear.",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sber.ts#L2265",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sber.ts#L1050-L1197"
+    ]
+  ],
+  "ShinaSystem::HQM-300Z": [
+    "excluded_timer_only",
+    "10–50 min per hour timer step10, no weekday schedule",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/shinasystem.ts#L1472-L1517"
+    ]
+  ],
+  "Siterwell::GS361A-H04": [
+    "unsupported_no_schedule_setter",
+    "shared legacy decoder only",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/siterwell.ts#L10-L64"
+    ]
+  ],
+  "Slacky-DIY::OS_Thermostat_r01": [
+    "conditional_evidence_required",
+    "heat-only weekly expose; endpoint/rollover unknown; native slot count, temperature/time limits, start/carry and fresh response correlation require device-specific evidence; no current write support",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L7480-L7516"
+    ]
+  ],
+  "Slacky-DIY::OS_Thermostat_r0b": [
+    "conditional_evidence_required",
+    "Same definition range and modern extension; native slot count, temperature/time limits, start/carry and fresh response correlation require device-specific evidence; no current write support",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L7480-L7516"
+    ]
+  ],
+  "Slacky-DIY::OS_Thermostat_rK1": [
+    "conditional_evidence_required",
+    "Same definition range; external relay variant; native slot count, temperature/time limits, start/carry and fresh response correlation require device-specific evidence; no current write support",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L7480-L7516"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R01": [
+    "blocked_grouped_scope",
+    "Monday workweek, Saturday and Sunday; daily aliases are STATE-only, generic composite writes require explicit grouping and affected-scope CAS",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L1792-L1853"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R02": [
+    "blocked_daily_readonly_composite_scope",
+    "Daily text STATE only; writable weekly_schedule is composite with day bitmap and heat/cool/group modes. Preserve raw slots and mode.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L258-L271",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L556-L565"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R03": [
+    "blocked_daily_readonly_composite_scope",
+    "Daily text STATE only; writable weekly_schedule is composite with day bitmap and heat/cool/group modes. Preserve raw slots and mode.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L258-L271",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L556-L565"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R04": [
+    "blocked_daily_readonly_composite_scope",
+    "Daily text STATE only; writable weekly_schedule is composite with day bitmap and heat/cool/group modes. Preserve raw slots and mode.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L258-L271",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L556-L565"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R05": [
+    "blocked_daily_readonly_composite_scope",
+    "Daily text STATE only; writable weekly_schedule is composite with day bitmap and heat/cool/group modes. Preserve raw slots and mode.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L258-L271",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L556-L565"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R06": [
+    "blocked_grouped_scope",
+    "Monday workweek, Sunday weekend, schedule_mode Off/5+2/6+1/7; daily aliases are STATE-only, generic composite writes require explicit grouping and affected-scope CAS",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L2248-L2320"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R07": [
+    "blocked_daily_readonly_composite_scope",
+    "Daily text STATE only; writable weekly_schedule is composite with day bitmap and heat/cool/group modes. Preserve raw slots and mode.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L258-L271",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L556-L565"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R08": [
+    "blocked_grouped_scope",
+    "Monday workweek, Saturday and Sunday; daily aliases are STATE-only, generic composite writes require explicit grouping and affected-scope CAS",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L2423-L2491"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R09": [
+    "blocked_daily_readonly_composite_scope",
+    "Daily text STATE only; writable weekly_schedule is composite with day bitmap and heat/cool/group modes. Preserve raw slots and mode.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L258-L271",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L556-L565"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R0A": [
+    "blocked_grouped_scope",
+    "Monday workweek, Saturday and Sunday; daily aliases are STATE-only, generic composite writes require explicit grouping and affected-scope CAS",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L2612-L2688"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R0B": [
+    "blocked_grouped_scope",
+    "Monday workweek, Saturday and Sunday; daily aliases are STATE-only, generic composite writes require explicit grouping and affected-scope CAS",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L2695-L2766"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R0C": [
+    "blocked_daily_readonly_composite_scope",
+    "Daily text STATE only; writable weekly_schedule is composite with day bitmap and heat/cool/group modes. Preserve raw slots and mode.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L258-L271",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L556-L565"
+    ]
+  ],
+  "Slacky-DIY::THERM_SLACKY_DIY_R0D": [
+    "blocked_daily_readonly_composite_scope",
+    "Daily text STATE only; writable weekly_schedule is composite with day bitmap and heat/cool/group modes. Preserve raw slots and mode.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L258-L271",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/slacky_diy.ts#L556-L565"
+    ]
+  ],
+  "Sunricher::SR-ZG9093TRV": [
+    "blocked_start_semantics",
+    "Exactly four sorted strings HH:MM/temperature; 4–35, centidegree wire and no explicit midnight/carry. GET and actual reports, no optimistic returned state.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        4,
+        35
+      ],
+      "wire_resolution_c": 0.01,
+      "wire_resolution_min": 1,
+      "access_mask": 7
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/sunricher.ts#L480-L591"
+    ]
+  ],
+  "TECH::VNTH-T2_v1": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "TECH::VNTH-T2_v2": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "THALEOS::THAH202001": [
+    "unsupported_holiday_setpoint_only",
+    "Scalar holiday_temperature is not schedule data; no native weekly program codec detected.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L12455"
+    ]
+  ],
+  "Tervix::_TZE284_6kijc7nd": [
+    "blocked_placeholder_converter",
+    "Structured 168-byte schema explicitly incomplete with inconsistent temperature encoding.",
+    "grouped-schedule-audit.md"
+  ],
+  "Tuya::AR331": [
+    "blocked_unvalidated_padding_and_day_semantics",
+    "Decodes 4 pairs; encoder zero-fills missing pairs and ignores extras. No robust schedule temp bounds, first/last and carry not proven.",
+    "daily-schedule-profiles.json",
+    {
+      "documented_transitions": 4,
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L621-L657"
+    ]
+  ],
+  "Tuya::AR331Pro": [
+    "blocked_schedule_mode_unmapped",
+    "Example first 00:00 and repeats final temp at different times; exact8 syntax verified. DP112 pro_mode schedule type intentionally unmapped, independence not proven.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 8,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L6589-L6593",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L6655-L6686"
+    ]
+  ],
+  "Tuya::BAB-1413_Pro": [
+    "blocked_ambiguous_end_boundary_and_duplicate_dp",
+    "Example ends 24:00 without initial midnight; start/end not explicit. Verify duplicate DP21 assignment and report routing.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L11658-L11712"
+    ]
+  ],
+  "Tuya::BAC-002-ALZB": [
+    "blocked_report_key_bounds",
+    "Report returns schedule instead of exposed schedule_text; bounds and heat-only semantics unresolved.",
+    "grouped-schedule-audit.md"
+  ],
+  "Tuya::D3-DPWK-TY": [
+    "unsupported_no_schedule_setter",
+    "shared legacy decoder only",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L15459-L15484"
+    ]
+  ],
+  "Tuya::HY08WE": [
+    "unsupported_report_only",
+    "Legacy internal schedule report fields but no documented schedule setter/expose.",
+    "grouped-schedule-audit.md"
+  ],
+  "Tuya::TR-M3Z": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TRV601": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TRV602": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TRV602Z": [
+    "blocked_extra_preset_field",
+    "Third preset per transition HH:MM/C/P, exact6; numeric editor loses device preset data.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2389-L2452"
+    ]
+  ],
+  "Tuya::TRV603-WZ": [
+    "blocked_grouping_and_limits",
+    "8 advertised pairs; variable converter and metadata fixed7. Programming mode and manufacturer 5+2 vs 7; unsafe unguarded day writes. Time wire 10-minute units (parser fails to enforce multiple), temp .5, actual range/rollover not proven.",
+    "daily-schedule-profiles.json",
+    {
+      "documented_max_transitions": 8,
+      "wire_resolution_min": 10,
+      "wire_resolution_c": 0.5
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2453-L2502",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L13364-L13392"
+    ]
+  ],
+  "Tuya::TS0601_GTZ10": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_floor_thermostat": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_floor_thermostat_006": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_thermostat": [
+    "conditional_atomic_bank",
+    "Exact six-start integer bank; require midnight, fresh full raw affected bank and observed grouping CAS. Never write week/mode.",
+    "grouped-schedule-audit.md"
+  ],
+  "Tuya::TS0601_thermostat_1": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_thermostat_2": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_thermostat_3": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_thermostat_4": [
+    "blocked_docs_converter_count_conflict",
+    "Six documented schedule placeholders, exact4 setter. Climate range is not evidence of schedule hardware range.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_thermostat_5": [
+    "blocked_missing_boundary_and_padding_semantics",
+    "Separate DP strings HH:MM/C exact converter cardinality; floor-quantized temperature, parser allows hour24/minute60, authoritative first/last meaning and physical rollover/padding not verified. Do not equate transport acceptance to hardware operation. Generic setter optimistic unless disabled.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 6,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_thermostat_6": [
+    "blocked_docs_converter_count_conflict",
+    "Six placeholders, exact4 setter.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::TS0601_thermostat_thermosphere": [
+    "blocked_partial_report_and_write",
+    "Four separate writes; decoder merges cached values or synthesizes 00:00/16 defaults. Cannot infer complete fresh report, partial failure possible.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L2558-L2597"
+    ]
+  ],
+  "Tuya::TV02-Zigbee": [
+    "blocked_group_mode_and_read_shape",
+    "Day text state-only; writable composite schedule uses working_day grouping (separate/mon_sun/mon_fri+sat+sun), end-time segments and padding. No force working_day.",
+    "daily-schedule-profiles.json",
+    {},
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2227-L2327",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L11999-L12064"
+    ]
+  ],
+  "Tuya::TYBAC-006": [
+    "blocked_docs_converter_count_conflict",
+    "Six placeholders, exact4 setter.",
+    "daily-schedule-profiles.json",
+    {
+      "exact_transitions": 4,
+      "converter_temperature_limits_c": [
+        5,
+        35
+      ],
+      "wire_resolution_c": 0.1,
+      "wire_resolution_min": 1,
+      "confirmation": "optimistic_or_report"
+    },
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L2332-L2387",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L4020-L4045",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/tuya.ts#L3304-L3346"
+    ]
+  ],
+  "Tuya::U86KWF-ZPSJ": [
+    "unsupported_missing_report",
+    "Generic weekly setter but no matching state converter or documented schedule exposure.",
+    "grouped-schedule-audit.md"
+  ],
+  "Tuya::X5H-GB-B": [
+    "blocked_missing_reliable_report",
+    "Whole grouped program writes, documentation warns no automatic schedule reports including local edits.",
+    "grouped-schedule-audit.md"
+  ],
+  "Tuya::ZWT198/ZWT100-BH": [
+    "blocked_implicit_cross_bank",
+    "DP109 writes both banks with cached other bank and ambiguous branch when two keys supplied.",
+    "grouped-schedule-audit.md"
+  ],
+  "Tuya::_TZE204_3regm3h6": [
+    "blocked_opaque_raw_program",
+    "DP108–114 raw week_program_1..7 not exposed",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L27539-L27687"
+    ]
+  ],
+  "Ubisys::H1": [
+    "conditional_evidence_required",
+    "generic heat-only weekly STATE/SET/GET, rollover/capacity unknown; native slot count, temperature/time limits, start/carry and fresh response correlation require device-specific evidence; no current write support",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/ubisys.ts#L1478-L1553"
+    ]
+  ],
+  "Ubisys::H10": [
+    "blocked_endpoint_scope",
+    "th1–10 endpoints1–10; relay l1–10 endpoints11–20; default21, generic FZ/TZ but no schedule expose",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/ubisys.ts#L1555-L1650"
+    ]
+  ],
+  "Vareo::HYT001ZB": [
+    "unsupported_holiday_fields_only",
+    "Scalar holiday_days/holiday_temperature do not define native weekly program transitions.",
+    "noncontract-signal-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/tuya.ts#L32564"
+    ]
+  ],
+  "Viessmann::ZK03840": [
+    "blocked_no_schedule_report",
+    "heat-only explicit weekly expose/TZ but no weekly response FZ",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/viessmann.ts#L166-L194"
+    ]
+  ],
+  "Woox::R7067": [
+    "unsupported_noop_setter",
+    "Documented nested program children; legacy setter only logs, no device command.",
+    "grouped-schedule-audit.md"
+  ],
+  "Zen::Zen-01-W": [
+    "blocked_no_schedule_report",
+    "generic TZ, battery thermostat fan FZ, no weekly expose/decoder",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/zen.ts#L10-L45"
+    ]
+  ],
+  "eCozy::1TST-EU": [
+    "blocked_no_schedule_report",
+    "generic TZ, no weekly FZ response; even documented note doesn't establish confirmation",
+    "residual-contract-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/ecozy.ts#L11-L48",
+      "https://github.com/Koenkk/zigbee2mqtt.io/blob/df4e470e8babfbbcc87d506cc8a65b27fc1596f6/docs/devices/1TST-EU.md#L159-L179"
+    ]
+  ]
+}

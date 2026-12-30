@@ -1,0 +1,131 @@
+{
+  "source_revision": "1bd479101c885596a92fd93f813dc59cbccf8585",
+  "synthetic_only": true,
+  "publish": false,
+  "cases": [
+    {
+      "case": "zcl_heat",
+      "report": {
+        "weekly_schedule": {
+          "days": [
+            "monday"
+          ],
+          "transitions": [
+            {
+              "time": 0,
+              "heating_setpoint": 17.5
+            },
+            {
+              "time": 360,
+              "heating_setpoint": 21
+            }
+          ]
+        }
+      },
+      "expected": "read-only: native grid/count/rollover unproven"
+    },
+    {
+      "case": "zcl_heat_cool",
+      "report": {
+        "weekly_schedule": {
+          "days": [
+            "monday"
+          ],
+          "transitions": [
+            {
+              "time": 0,
+              "heating_setpoint": 17.5,
+              "cooling_setpoint": 25
+            }
+          ]
+        }
+      },
+      "expected": "block: preserve mode/cooling"
+    },
+    {
+      "case": "zcl_multi_away",
+      "report": {
+        "weekly_schedule": {
+          "days": [
+            "monday",
+            "tuesday",
+            "away_or_vacation"
+          ],
+          "transitions": [
+            {
+              "time": 360,
+              "heating_setpoint": 21
+            }
+          ]
+        }
+      },
+      "expected": "block: not full week, not independent midnight scope"
+    },
+    {
+      "case": "zcl_endpoints",
+      "report": {
+        "weekly_schedule_th1": {
+          "days": [
+            "monday"
+          ],
+          "transitions": [
+            {
+              "time": 0,
+              "heating_setpoint": 20
+            }
+          ]
+        },
+        "weekly_schedule_th2": {
+          "days": [
+            "monday"
+          ],
+          "transitions": [
+            {
+              "time": 0,
+              "heating_setpoint": 23
+            }
+          ]
+        }
+      },
+      "expected": "block binding by device alone; example suffix not asserted actual H10 exposure"
+    },
+    {
+      "case": "sber_cache",
+      "reported_before": {
+        "weekly_schedule": {
+          "monday": "00:00/17.5 06:00/21",
+          "tuesday": "00:00/18"
+        }
+      },
+      "reported_after": {
+        "weekly_schedule": {
+          "monday": "00:00/17.5 06:00/21",
+          "tuesday": "00:00/19"
+        }
+      },
+      "expected": "block: Monday equality does not establish a fresh Monday report"
+    },
+    {
+      "case": "slacky_grouped",
+      "report": {
+        "schedule_monday": "00:00/17.5°C 06:00/21°C",
+        "schedule_mode": "5+2"
+      },
+      "expected": "block independent daily SET, grouped scope unknown"
+    },
+    {
+      "case": "timer_not_weekly",
+      "report": {
+        "schedule_time": 30
+      },
+      "expected": "exclude"
+    },
+    {
+      "case": "opaque_program",
+      "report": {
+        "week_program_1": null
+      },
+      "expected": "raw placeholder intentionally no wire bytes; do not encode/write"
+    }
+  ]
+}
