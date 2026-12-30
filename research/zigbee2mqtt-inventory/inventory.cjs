@@ -156,6 +156,12 @@ function implementationStatus(base, entry) {
     return "existing_implemented_owner_reported";
   if(entry.model==="BTH-RA"&&base.model==="BTH-RA"&&base.vendor==="Bosch")
     return "conditional_implemented_development_branch";
+  if(base.model==="BRT-100-TRV"&&base.vendor==="Moes"&&
+      ((entry.vendor==="Moes"&&entry.model==="BRT-100-TRV")||
+       (entry.vendor==="Sibling"&&entry.model==="Powerswitch-ZK(W)"&&
+        base.whiteLabel?.some(w=>w.vendor==="Sibling"&&w.model==="Powerswitch-ZK(W)"&&
+          w.fingerprint?.some(f=>f.manufacturerName==="_TZE200_qsoecqlk")))))
+    return "conditional_implemented_development_branch";
   return "not_implemented";
 }
 function nativeContract(base) {
@@ -188,6 +194,17 @@ function nativeContract(base) {
     hardware_scope:"automated tests only; no physical Bosch test",
     sources:[sourceLink+"src/devices/bosch.ts#L697",sourceLink+"src/lib/bosch.ts#L4230-L4500","https://github.com/Koenkk/zigbee2mqtt/tree/11eb3b11ecf942e1668ffefa250dc039734e30c6"]
   };
+  if(base.model==="BRT-100-TRV")return {...unknown,
+    weekday_grouping:"fixed Mon-Fri, Saturday, Sunday groups; complete twelve-slot atomic program",
+    read_report_shape:"programming_mode: twelve HH:mm/temperature°C records separated by two spaces",
+    write_payload:"complete programming_mode string; single integration MQTT publish, converter DP101 36 bytes",
+    time_grid_minutes:1,temperature_range_c:[5,34],temperature_step_c:1,max_transitions:4,
+    confirmation:"matching complete eligible non-retained program report under verified static policy; physical persistence not proven",
+    error_semantics:"any fractional, missing, malformed, non-midnight, unordered or other nonreversible slot blocks complete program; entire raw baseline and scope epoch must match; failed operation requires fresh evidence and review with no automatic retry or late confirmation",
+    adapter_policy:"exact BRT and fingerprinted Sibling identity only; Z2M 2.14.4/ZHC 26.139.0, owner attestation, per-device literal filtered_cache programming_mode, retain/optimistic false, schedule-free telemetry barrier and fresh complete valid twelve-slot program; no daily/group copy or implicit mode",
+    hardware_scope:"automated tests only; no physical BRT/Sibling test",
+    sources:[sourceLink+"src/devices/moes.ts#L1786-L1845",sourceLink+"src/lib/legacy.ts#L2037-L2048",sourceLink+"src/lib/legacy.ts#L4970-L4992","https://github.com/Koenkk/zigbee2mqtt/tree/11eb3b11ecf942e1668ffefa250dc039734e30c6"]
+  };
   if(base.model==="TS0601_thermostat_4")return {...unknown,
     error_semantics:"Blocked: six-transition documentation example and climate 5–45°C conflict with default four-entry 5–35°C scale-10 converter; no inferred adapter contract.",
     sources:[sourceLink+"src/devices/tuya.ts#L12374-L12436",sourceLink+"src/lib/tuya.ts#L2332-L2379"]};
@@ -214,7 +231,7 @@ async function writeMatrix(rows,summary){
   const header=[
     "# Zigbee2MQTT native schedule inventory",
     "",
-    "This is a pinned research matrix with a separate development-branch implementation overlay, not an unrestricted supported-device list. At research baseline 67be360 only the two original adapters were implemented; initial screening counts remain unchanged. Bosch BTH-RA is now a conditional development-branch implementation, automated tests only, read-only by default. No physical hardware tests were performed for new models. See the [README](../../README.md) and [guarded Bosch setup](../guarded-bosch-setup.md) for current implemented support and its restrictions.",
+    "This is a pinned research matrix with a separate development-branch implementation overlay, not an unrestricted supported-device list. At research baseline 67be360 only the two original adapters were implemented; initial screening counts remain unchanged. Bosch BTH-RA and Moes BRT-100-TRV (with exact fingerprinted Sibling alias only) are conditional development-branch implementations, automated tests only, read-only by default. No physical hardware tests were performed for new models. See the [README](../../README.md) and [guarded setup](../guarded-schedule-setup.md) for current implemented support and its restrictions.",
     "",
     "## Evidence scope and status",
     "",
@@ -227,17 +244,17 @@ async function writeMatrix(rows,summary){
     "- "+summary.status_counts.blocked_conflicting_contract+" known conflicting contract, "+summary.status_counts.excluded_flag_only+" non-contract-only signals, "+summary.status_counts.no_detected_native_schedule+" with no native schedule signal detected by the main screening rules (not proof of absent functionality).",
     "- "+summary.status_counts.existing_supported+" existing supported entries. Both have owner-reported edits and saves; independent readback/storage, restoration and operation without Home Assistant remain pending.",
     "",
-    "[Machine-readable JSON](zigbee2mqtt-inventory.json) includes exposure paths, access bits, exact definition-model and public upstream fingerprint IDs, model source line links, pin/content hashes, note references, explicit missing evidence, and every marketed alias. [CSV](zigbee2mqtt-inventory.csv) is a compact filterable index of all "+summary.climate_marketed_entries+" entries. The JSON canonical base-definition index groups aliases without treating them as interchangeable. Audit outcomes identify a researched transport/schema contract, not implementation status or a hardware test. [Independent day audit](daily-schedule-profiles.json), [grouped/banked audit](grouped-schedule-audit.md), [residual contract audit](residual-contract-audit.md) and [non-contract signal audit](noncontract-signal-audit.md) provide the detailed evidence. Bosch BTH-RA ([#19](https://github.com/DanLen97/ha-thermostat-schedule/issues/19)) is conditionally implemented on the development branch, not physically tested. Moes BHT-002/BHT-006 ([#20](https://github.com/DanLen97/ha-thermostat-schedule/issues/20)) is blocked by the cache-dependent setter; Moes BRT-100-TRV ([#21](https://github.com/DanLen97/ha-thermostat-schedule/issues/21)) remains an unimplemented atomic-scope candidate. Remaining grouped/whole-week profiles are not supported. Fingerprinted white labels can have distinct runtime model identities; verify Zigbee2MQTT resolution and every fingerprint before acceptance. Ordinary alias display names are not automatically runtime definition IDs.",
+    "[Machine-readable JSON](zigbee2mqtt-inventory.json) includes exposure paths, access bits, exact definition-model and public upstream fingerprint IDs, model source line links, pin/content hashes, note references, explicit missing evidence, and every marketed alias. [CSV](zigbee2mqtt-inventory.csv) is a compact filterable index of all "+summary.climate_marketed_entries+" entries. The JSON canonical base-definition index groups aliases without treating them as interchangeable. Audit outcomes identify a researched transport/schema contract, not implementation status or a hardware test. [Independent day audit](daily-schedule-profiles.json), [grouped/banked audit](grouped-schedule-audit.md), [residual contract audit](residual-contract-audit.md) and [non-contract signal audit](noncontract-signal-audit.md) provide the detailed evidence. Bosch BTH-RA ([#19](https://github.com/DanLen97/ha-thermostat-schedule/issues/19)) is conditionally implemented on the development branch, not physically tested. Moes BHT-002/BHT-006 ([#20](https://github.com/DanLen97/ha-thermostat-schedule/issues/20)) is blocked by the cache-dependent setter; Moes BRT-100-TRV and exact Sibling Powerswitch-ZK(W) ([#21](https://github.com/DanLen97/ha-thermostat-schedule/issues/21)) are conditionally implemented as a strict integer-only whole-program scope with guarded report provenance. Remaining grouped/whole-week profiles are not supported. Fingerprinted white labels can have distinct runtime model identities; verify Zigbee2MQTT resolution and every fingerprint before acceptance. Ordinary alias display names are not automatically runtime definition IDs.",
     "",
     "## Implemented profiles (development branch)",
     "",
     "| Model | Evidence | Hardware status |",
     "| --- | --- | --- |",
-    ...rows.filter(r=>r.implementation_status!=="not_implemented").map(r=>markdownTableRow(["["+r.vendor+" "+r.marketed_model+"]("+r.documentation+")","[Pinned converter]("+r.source_model_links[0]+"); "+(r.implementation_status==="conditional_implemented_development_branch"?"conditional on [guarded setup](../guarded-bosch-setup.md), automated tests":"existing adapter and fixture/MQTT tests"),r.physical==="not_tested"?"No physical hardware test":"Owner-reported edit and save; full independent acceptance pending"])),
+    ...rows.filter(r=>r.implementation_status!=="not_implemented").map(r=>markdownTableRow(["["+r.vendor+" "+r.marketed_model+"]("+r.documentation+")","[Pinned converter]("+r.source_model_links[0]+"); "+(r.implementation_status==="conditional_implemented_development_branch"?"conditional on [guarded setup](../guarded-schedule-setup.md), automated tests":"existing adapter and fixture/MQTT tests"),r.physical==="not_tested"?"No physical hardware test":"Owner-reported edit and save; full independent acceptance pending"])),
     "",
     "## Candidate base definitions (not supported)",
     "",
-    "One line per candidate base model; marketed aliases and fingerprint variants are grouped in JSON/CSV. Family hints are non-exclusive and describe the *search evidence*, not a verified shared codec. Manual audit results are separate from discovery status: remaining conditional contracts are not implemented or hardware-tested, and blocked/unsupported rows are not supported. The original screening includes BTH-RA; its implementation is listed separately above and does not change the pinned screening counts. "+summary.pending_candidate_base_definitions+" candidate base definitions remain without a detailed manual contract review in this artifact. See the JSON remaining_audit_by_source index for exact IDs.",
+    "One line per candidate base model; marketed aliases and fingerprint variants are grouped in JSON/CSV. Family hints are non-exclusive and describe the *search evidence*, not a verified shared codec. Manual audit results are separate from discovery status: remaining conditional contracts are not implemented or hardware-tested, and blocked/unsupported rows are not supported. The original screening includes BTH-RA; its implementation is listed separately above and does not change the pinned screening counts. BRT and its alias were initially flagged outside the candidate screen, then supplemental audit identified the exact writable native contract; their conditional implementation is listed above without changing initial screening labels. "+summary.pending_candidate_base_definitions+" candidate base definitions remain without a detailed manual contract review in this artifact. See the JSON remaining_audit_by_source index for exact IDs.",
     "",
     "| Base model | Candidate entries | Family evidence | Next verification / blocker |",
     "| --- | ---: | --- | --- |"
@@ -249,9 +266,9 @@ async function writeMatrix(rows,summary){
     const label=(r.identity?.base_vendor||r.vendor)+" "+(r.identity?.base_definition_model||r.marketed_model);
     header.push(markdownTableRow(["["+label+"]("+r.documentation+") · [source]("+(r.source_model_links?.[0]||r.source)+")",group.length,sorted(group.flatMap(x=>x.family)).map(x=>x.replaceAll("_"," ")).join("; "),r.contract_review?("**"+r.contract_review.status.replaceAll("_"," ")+"**: "+r.contract_review.reason+" [audit]("+r.contract_review.audit+")"+r.contract_review.additional_audits.map(x=>" [additional audit]("+x+")").join("")):r.review_reason]));
   }
-  header.push("","## Manual audit findings outside candidate screen","","These models were audited based on supplemental source evidence; initial screening labels are deliberately retained to make the filter limitations visible.","","| Model | Initial screening | Audit outcome |","| --- | --- | --- |");
+  header.push("","## Manual audit findings outside candidate screen","","These models were audited based on supplemental source evidence; initial screening labels are deliberately retained to make the filter limitations visible. BRT and its exact fingerprinted alias have conditional implementation status above.","","| Model | Initial screening | Audit outcome |","| --- | --- | --- |");
   for(const id of sorted(rows.filter(r=>r.contract_review&&!["candidate_unverified","blocked_conflicting_contract","unknown_dynamic_exposes"].includes(r.status)).map(r=>r.identity.base_definition_id))){const r=rows.find(x=>x.identity.base_definition_id===id);header.push(markdownTableRow(["["+id+"]("+r.documentation+")",r.status,"**"+r.contract_review.status.replaceAll("_"," ")+"**: "+r.contract_review.reason+" [audit]("+r.contract_review.audit+")"]));}
-  header.push("","## Other climate entries","","The JSON and CSV also enumerate every excluded non-contract-only or no-detected-schedule row. These are **not supported** by this project and are not proof that future firmware or unpublished functionality lacks a schedule. Do not query undocumented commands or enable device modes to investigate. New support must be based on exact report/write semantics, not vendor or model name resemblance.","");
+  header.push("","## Other climate entries","","The JSON and CSV also enumerate every excluded non-contract-only or no-detected-schedule row. Except for the explicitly implemented profiles listed above, these are **not supported** by this project and are not proof that future firmware or unpublished functionality lacks a schedule. Do not query undocumented commands or enable device modes to investigate. New support must be based on exact report/write semantics, not vendor or model name resemblance.","");
   await fs.writeFile(path.join(out,"zigbee2mqtt-support-matrix.md"),header.join("\n"));
 }
 async function main(){

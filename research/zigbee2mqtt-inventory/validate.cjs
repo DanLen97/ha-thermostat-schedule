@@ -17,7 +17,7 @@ assert.equal(Object.values(base_definitions).flat().length,349);
 assert.deepEqual(summary.identity_counts,{base_definition:254,fingerprinted_white_label:63,marketed_white_label:32});
 assert.deepEqual(summary.status_counts,{blocked_conflicting_contract:1,candidate_unverified:177,excluded_flag_only:14,existing_supported:2,no_detected_native_schedule:155});
 assert.equal(summary.status_unique_base_definitions.candidate_unverified,104);
-assert.deepEqual(summary.implementation_status_counts,{conditional_implemented_development_branch:1,existing_implemented_owner_reported:2,not_implemented:346});
+assert.deepEqual(summary.implementation_status_counts,{conditional_implemented_development_branch:3,existing_implemented_owner_reported:2,not_implemented:344});
 const reviewed=new Set(),pending=new Set();
 for(const e of entries){
  assert(e.identity&&e.identity.base_definition_id);
@@ -58,7 +58,12 @@ assert.equal(byModel("BTH-RA").implementation_status,"conditional_implemented_de
 assert.equal(byModel("BTH-RA").physical,"not_tested");
 assert.equal(byModel("BHT-002").implementation_status,"not_implemented");
 assert.equal(byModel("BHT-002").contract_review.status,"blocked_cache_dependency");
-assert.equal(byModel("BRT-100-TRV").implementation_status,"not_implemented");
+assert.equal(byModel("BRT-100-TRV").implementation_status,"conditional_implemented_development_branch");
+assert.equal(byModel("BRT-100-TRV").physical,"not_tested");
+assert.equal(byModel("Powerswitch-ZK(W)").implementation_status,"conditional_implemented_development_branch");
+assert.equal(byModel("Powerswitch-ZK(W)").physical,"not_tested");
+assert.deepEqual(byModel("Powerswitch-ZK(W)").identity.white_label_fingerprints,[{manufacturerName:"_TZE200_qsoecqlk"}]);
+assert.deepEqual(entries.filter(r=>r.implementation_status==="conditional_implemented_development_branch").map(r=>r.marketed_model).sort(),["BRT-100-TRV","BTH-RA","Powerswitch-ZK(W)"]);
 assert(byModel("SEA801-Zigbee/SEA802-Zigbee").notes.length>0);
 assert(byModel("ZHT-S01").family.includes("individual_group_fields"));
 assert(byModel("R7067").schedule_evidence.some(e=>e.name==="programming_mode1"&&e.access.mask===0));

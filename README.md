@@ -71,7 +71,7 @@ Screenshots are real card renders using example schedules and a simulated clock,
 - Zigbee2MQTT running with a supported thermostat already paired.
 - Home Assistant's MQTT integration connected to the same broker.
 
-The dashboard card is included with the integration. No separate card download is needed. Check [supported devices](#supported-devices), especially the additional requirements for Bosch.
+The dashboard card is included with the integration. No separate card download is needed. Check [supported devices](#supported-devices), especially the additional requirements for Bosch and Moes BRT.
 
 <!-- ha-marketplace:exclude-start -->
 ### 1. Install the integration
@@ -95,7 +95,7 @@ If the desired beta version is not shown, see [version selection](docs/technical
 1. After installation, click the button or search for **Thermostat Schedule** in **Settings > Devices & services > Add integration**.
 2. Leave the base topic as `zigbee2mqtt` unless you use a custom value. Leave the device field empty to find your thermostats.
 3. On Home Assistant 2026.11+, the first setup offers **Load the dashboard card automatically** (off by default). Enable it only for a new installation with no existing resource for this card (including YAML or extra frontend modules). If unsure, leave it off and use step 3.
-4. Select your thermostat and finish setup. Repeat for each thermostat. For automatic loading the choice is shared by all configured devices. Bosch BTH-RA starts read-only; follow its [guarded setup guide](docs/guarded-bosch-setup.md) before enabling writes.
+4. Select your thermostat and finish setup. Repeat for each thermostat. For automatic loading the choice is shared by all configured devices. Bosch BTH-RA and Moes BRT-100-TRV start read-only; follow the [guarded setup guide](docs/guarded-schedule-setup.md) before enabling writes.
 
 Refresh Home Assistant in your browser or app.
 
@@ -129,11 +129,11 @@ That's it! Home Assistant does not create dashboard cards automatically.
 ## Using the card
 
 - Choose a weekday, drag time or temperature handles, or tap an interval for exact settings.
-- Use **Copy day** to review and copy a plan to other weekdays.
+- Use **Copy day** to review and copy a plan to other weekdays on independent-day models. BRT uses three shared groups and an explicit whole-program review instead, without a Copy day/group action.
 - Changes stay local until you click **Save**. Use **Discard** to cancel.
 - Optional title, model, legend, weekday previews and quick selection can be enabled in the card settings.
 
-**Test carefully:** compare all seven days to your current thermostat schedules and keep a backup before editing. A confirmed save means a matching Zigbee2MQTT report, not independent proof of physical device storage. SONOFF TRVZB and Lidl Silvercrest 368308_2010 have owner-reported successful saves; Bosch has automated tests only. Full independent device testing remains pending. If a day is unknown or saving is blocked, do not force a write.
+**Test carefully:** compare all seven days to your current thermostat schedules and keep a backup before editing. A confirmed save means a matching Zigbee2MQTT report, not independent proof of physical device storage. SONOFF TRVZB and Lidl Silvercrest 368308_2010 have owner-reported successful saves; Bosch and Moes BRT have automated tests only. Full independent device testing remains pending. If a day is unknown or saving is blocked, do not force a write.
 
 ## Supported devices
 
@@ -141,9 +141,13 @@ That's it! Home Assistant does not create dashboard cards automatically.
 | --- | --- | --- |
 | **SONOFF TRVZB** | Tested by a thermostat owner (edit and save) | Standard setup |
 | **Lidl Silvercrest 368308_2010 (TS0601)** | Tested by a thermostat owner (edit and save) | Standard setup |
-| **Bosch BTH-RA** | Automated tests only; no physical hardware test | Conditional, read-only by default. [Advanced setup required](docs/guarded-bosch-setup.md). |
+| **Bosch BTH-RA** | Automated tests only; no physical hardware test | Conditional, read-only by default. [Advanced setup required](docs/guarded-schedule-setup.md#bosch-bth-ra-independent-day). |
+| **Moes BRT-100-TRV** / **Sibling Powerswitch-ZK(W)** (exact fingerprint below) | Automated tests only; no physical hardware test | Conditional, read-only by default; whole-program save. [Advanced setup required](docs/guarded-schedule-setup.md#moes-brt-100-trv-whole-program). |
 
-Bosch support is a development-branch implementation for Zigbee2MQTT 2.14.4 with converter 26.139.0, exact raw models `RBSH-TRV0-ZB-EU` / `RBSH-TRV1-ZB-EU` and explicitly midnight-aligned schedules on all seven days. It does not cover every Bosch thermostat or every native schedule.
+Bosch and BRT support are conditional development-branch implementations for Zigbee2MQTT 2.14.4 with converter 26.139.0:
+
+- **Bosch:** exact raw models `RBSH-TRV0-ZB-EU` / `RBSH-TRV1-ZB-EU` and explicit midnight starts every day.
+- **BRT:** exact raw `TS0601` with `_TZE200_b6wax7g0`, `_TZE200_6y7kyjga` or `_TZE200_qsoecqlk` (Sibling alias only the last fingerprint). Four strictly ordered starts beginning at midnight per Mon-Fri, Sat and Sun group (1-minute time steps, integer 5-34 °C throughout); fractional, missing or off-grid baseline blocks writing. Save reviews and writes the complete program once, never an individual day; no Copy day/group, padding or mode changes.
 
 Independent physical storage, restoration and operation without Home Assistant are still unverified even for the first two models. The thermostat executes its own native schedule; the integration never changes the operating mode or current setpoint. Other models are not supported yet; see the [complete pinned research matrix](docs/research/zigbee2mqtt-support-matrix.md).
 
