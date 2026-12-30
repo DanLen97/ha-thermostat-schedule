@@ -164,9 +164,13 @@ When reporting a problem, include the integration, Home Assistant and Zigbee2MQT
 
 Removal does not unpair the Zigbee thermostat or restore previous native heating values. Its existing schedule and operating mode remain its own responsibility.
 
+<a id="extending-the-adapter-interface"></a>
+<a id="development-and-tests"></a>
+<a id="physical-device-acceptance-checklist-full-verification-pending"></a>
+
 ## Development and physical testing
 
-See the [development guide](development.md) for the adapter interface, automated tests and independent physical-device acceptance checklist.
+See the development guide for the [adapter interface](development.md#extending-the-adapter-interface), [automated tests](development.md#development-and-tests) and [independent physical-device acceptance checklist](development.md#physical-device-acceptance-checklist-full-verification-pending).
 
 
 ## Licenses and references

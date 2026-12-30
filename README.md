@@ -20,14 +20,14 @@ Home Assistant 2026.11+ · [Older versions: open in HACS](https://my.home-assist
 <table align="center">
   <thead>
     <tr>
-      <th align="center">Compact editor (default)</th>
-      <th align="center">Expanded view</th>
+      <th align="center">Drag temperature · compact editor</th>
+      <th align="center">Drag time · expanded view</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td align="center" valign="top"><a href="images/card-compact.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-compact-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-compact.png"><img src="images/card-compact.png" alt="Compact Native Heating Schedule card with day navigation chips, daily temperature graph and Copy day action" width="360"></picture></a></td>
-      <td align="center" valign="top"><a href="images/card-expanded.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-expanded-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded Native Heating Schedule card with optional title, model, legend and weekday graph previews" width="360"></picture></a></td>
+      <td align="center" valign="top"><a href="images/card-temperature-drag.gif"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-temperature-drag-dark.gif"><source media="(prefers-color-scheme: light)" srcset="images/card-temperature-drag.gif"><img src="images/card-temperature-drag.gif" alt="Animated compact schedule editor showing a temperature handle dragged vertically to raise a selected interval, with the exact temperature input updating" width="360"></picture></a></td>
+      <td align="center" valign="top"><a href="images/card-time-drag.gif"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-time-drag-dark.gif"><source media="(prefers-color-scheme: light)" srcset="images/card-time-drag.gif"><img src="images/card-time-drag.gif" alt="Animated expanded schedule editor showing a time boundary dragged horizontally to change the start of an interval, with the exact time input updating" width="360"></picture></a></td>
     </tr>
   </tbody>
 </table>
@@ -62,7 +62,7 @@ Home Assistant 2026.11+ · [Older versions: open in HACS](https://my.home-assist
 
 </details>
 
-Screenshots use example schedules and a simulated clock, not household data. [Compact screenshot](images/card-compact.png) · [Expanded screenshot](images/card-expanded.png)
+Animations and screenshots use the real card with synthetic schedules and a simulated clock; no thermostat writes. Static screenshots: [Compact](images/card-compact.png) · [Expanded](images/card-expanded.png).
 
 ## Supported devices
 
@@ -123,6 +123,8 @@ Skip this step if you enabled automatic loading. Older Home Assistant versions a
 3. Save and refresh your browser.
 
 Do not mix automatic and manual loading, even if the automatic card does not appear yet. See [card loading and troubleshooting](docs/technical-guide.md#choose-a-card-loading-method).
+
+<a id="4-add-the-dashboard-card"></a>
 
 ### Add the dashboard card
 
