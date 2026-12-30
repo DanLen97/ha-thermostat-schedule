@@ -855,7 +855,11 @@ class ThermostatScheduleSensor(SensorEntity):
                 self._unsubscribe_observation_metadata()
             self._latest_record = None
             self._request_binding(None, error="MQTT connection lost")
-        elif self._profile.readonly and self._metadata_refresh_needed:
+        elif self._profile.readonly and self._metadata_refresh_needed and self._bridge_available:
+            # A transport reconnect may precede the bridge's own online
+            # message. Retain the pending refresh while that bridge is
+            # offline: an early replay would be discarded and consume the
+            # only retained metadata available to these subscriptions.
             self._refresh_observation_metadata()
         elif self._bridge_available and self._latest_record is not None:
             self._request_binding(self._latest_record)
