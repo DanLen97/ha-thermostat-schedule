@@ -6,7 +6,11 @@
         "description": "Choose the Zigbee2MQTT base topic. Leave the optional device field empty to discover supported thermostats, or enter an exact friendly name or IEEE address.",
         "data": {
           "base_topic": "Zigbee2MQTT base topic",
-          "friendly_name": "Device friendly name or IEEE address (optional)"
+          "friendly_name": "Device friendly name or IEEE address (optional)",
+          "auto_load_card": "Load the dashboard card automatically"
+        },
+        "data_description": {
+          "auto_load_card": "Only enable this if the Thermostat Schedule card is not already registered as a dashboard resource or in frontend extra_module_url (including versioned URLs and YAML). Automatic loading applies to all configured thermostats; it will not create or edit a dashboard."
         }
       },
       "select_device": {
@@ -32,7 +36,8 @@
     },
     "abort": {
       "already_configured": "This thermostat is already configured for this Zigbee2MQTT instance.",
-      "overlapping_base": "Two Zigbee2MQTT base topics must not be nested within each other."
+      "overlapping_base": "Two Zigbee2MQTT base topics must not be nested within each other.",
+      "card_loading_policy_changed": "Automatic dashboard card loading was configured differently in another setup. Restart this setup to use the now-established shared loading policy."
     }
   }
 }

@@ -1,12 +1,12 @@
 """Native thermostat schedule integration."""
 from __future__ import annotations
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from homeassistant.helpers import config_validation as cv
 
 from .adapters import MODELS
-from .const import CARD_URL, DOMAIN, CONF_MODEL, DEFAULT_MODEL, CONF_BASE_TOPIC, CONF_IEEE_ADDRESS, CONF_FRIENDLY_NAME
+from .card_loading import DATA_CARD_FRONTEND, async_setup_card_frontend
+from .const import DOMAIN, CONF_MODEL, DEFAULT_MODEL, CONF_BASE_TOPIC, CONF_IEEE_ADDRESS, CONF_FRIENDLY_NAME
 from .identity import DeviceIdentity, bases_overlap, valid_topic_path
 from .services import async_setup_services
 from .migration import async_migrate_entry
@@ -21,14 +21,12 @@ if TYPE_CHECKING:
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register bundled static resource once, not once per device."""
     async_setup_services(hass)
-    from homeassistant.components.http import StaticPathConfig
-    path = Path(__file__).parent / "frontend" / "thermostat-schedule-card.js"
-    if path.is_file():
-        await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), False)])
+    await async_setup_card_frontend(hass)
     return True
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Wait for the configured HA MQTT client before creating the sensor."""
+    hass.data[DATA_CARD_FRONTEND].enforce_policy(hass)
     from homeassistant.components import mqtt
     from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
     model = entry.data.get(CONF_MODEL, DEFAULT_MODEL)
@@ -50,7 +48,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady("Home Assistant MQTT client is unavailable")
     await hass.config_entries.async_forward_entry_setups(entry, ["sensor"])
+    # HA's forward helper returns None even when platform setup fails. Require
+    # a real loaded schedule sensor before registering any frontend module.
+    if any(sensor.registry_entry and sensor.registry_entry.config_entry_id == entry.entry_id
+           for sensor in hass.data[DOMAIN]):
+        hass.data[DATA_CARD_FRONTEND].add_entry(hass, entry)
     return True
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, ["sensor"])
+    if not await hass.config_entries.async_unload_platforms(entry, ["sensor"]):
+        return False
+    hass.data[DATA_CARD_FRONTEND].remove_entry(hass, entry)
+    return True

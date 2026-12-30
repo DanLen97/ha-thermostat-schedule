@@ -8,17 +8,41 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import mqtt
 from homeassistant.core import callback
+from homeassistant.util.hass_dict import HassKey
 
 from .adapters import MODELS
-from .const import DOMAIN, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_MODEL, DEFAULT_BASE_TOPIC
+from .card_loading import inherits_auto_card_loading, supports_auto_card_loading
+from .const import DOMAIN, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_MODEL, DEFAULT_BASE_TOPIC, CONF_AUTO_LOAD_CARD
 from .identity import DeviceDirectory, DeviceRecord, bases_overlap, valid_topic_path
 
 MANUAL = "__manual__"
 CONF_DEVICE = "device"
+_PENDING_CARD_POLICY: HassKey[dict[str, bool]] = HassKey(f"{DOMAIN}_pending_card_policy")
 
 
 class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 2
+    _auto_load_offered = False
+    _auto_load_choice: bool | None = None
+
+    def _card_policy(self) -> bool | None:
+        """Read completed entries or a choice currently being persisted by HA."""
+        pending = self.hass.data.setdefault(_PENDING_CARD_POLICY, {})
+        active = {flow["flow_id"] for flow in self.hass.config_entries.flow.async_progress_by_handler(DOMAIN)}
+        for flow_id in list(pending):
+            if flow_id not in active:
+                pending.pop(flow_id)
+        entries = self._async_current_entries()
+        if entries:
+            return inherits_auto_card_loading(entries)
+        if pending:
+            return all(pending.values())
+        return None
+
+    def _card_policy_conflicts(self, policy: bool | None) -> bool:
+        """A previously displayed checkbox choice must never silently change."""
+        return (self._auto_load_choice is not None
+                and policy is not None and policy != self._auto_load_choice)
 
     def _overlapping_base(self, base: str) -> bool:
         return any(bases_overlap(base, entry.data.get(CONF_BASE_TOPIC))
@@ -28,6 +52,11 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             base = user_input[CONF_BASE_TOPIC]
+            self._auto_load_choice = (
+                user_input.get(CONF_AUTO_LOAD_CARD) is True if self._auto_load_offered else None
+            )
+            if self._card_policy_conflicts(self._card_policy()):
+                return self.async_abort(reason="card_loading_policy_changed")
             name = user_input.get(CONF_FRIENDLY_NAME, "")
             if not valid_topic_path(base) or (name and not valid_topic_path(name)):
                 errors["base"] = "invalid_topic"
@@ -47,10 +76,14 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     if directory.supported:
                         return await self.async_step_select_device()
                     return self._show_manual({"base": "device_not_found"})
-        schema = vol.Schema({
+        fields = {
             vol.Required(CONF_BASE_TOPIC, default=DEFAULT_BASE_TOPIC): str,
             vol.Optional(CONF_FRIENDLY_NAME, default=""): str,
-        })
+        }
+        self._auto_load_offered = supports_auto_card_loading() and self._card_policy() is None
+        if self._auto_load_offered:
+            fields[vol.Optional(CONF_AUTO_LOAD_CARD, default=False)] = bool
+        schema = vol.Schema(fields)
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async def async_step_select_device(self, user_input=None):
@@ -115,10 +148,22 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="already_configured")
         if self._overlapping_base(identity.base_topic):
             return self.async_abort(reason="overlapping_base")
+        policy = self._card_policy()
+        if self._card_policy_conflicts(policy):
+            return self.async_abort(reason="card_loading_policy_changed")
+        auto_load = supports_auto_card_loading() and (
+            policy if policy is not None else self._auto_load_choice is True
+        )
+        # HA persists the CREATE_ENTRY result after this method returns. Keep
+        # the policy of an in-progress final result until persistence/abort so
+        # another overlapping first flow cannot commit a conflicting choice.
+        if not self._async_current_entries():
+            self.hass.data.setdefault(_PENDING_CARD_POLICY, {})[self.flow_id] = auto_load
         return self.async_create_entry(
             title=f"{record.friendly_name} schedule",
             data={CONF_BASE_TOPIC: identity.base_topic, CONF_FRIENDLY_NAME: record.friendly_name,
-                  CONF_IEEE_ADDRESS: identity.ieee_address, CONF_MODEL: record.model_id},
+                  CONF_IEEE_ADDRESS: identity.ieee_address, CONF_MODEL: record.model_id,
+                  CONF_AUTO_LOAD_CARD: auto_load},
         )
 
     async def _discover(self, base: str) -> DeviceDirectory:

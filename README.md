@@ -9,6 +9,12 @@
 
 A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest thermostats. Drag temperature steps and time boundaries, edit exact values, or copy a day's plan across the week.
 
+<!-- ha-marketplace:exclude-start -->
+[![Open repository in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
+
+Home Assistant 2026.11.0+ - Open the custom repository and confirm installation in your own Home Assistant instance. Older supported versions: [install with HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration).
+<!-- ha-marketplace:exclude-end -->
+
 <table align="center">
   <thead>
     <tr>
@@ -83,15 +89,19 @@ For the first test version, install the published default branch (no release is 
 
 ### Option A — Marketplace (Home Assistant 2026.11 and newer)
 
-1. Open **Settings > Marketplace** and review the community integration warning.
-2. Select **Add from link**, enter `https://github.com/DanLen97/ha-thermostat-schedule`, and select **Add**. Connect GitHub if prompted. If the content type is not detected, select **Integration**.
+[![Open repository in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
+
+1. Open the custom repository using the button above, or open **Settings > Marketplace** and review the community integration warning.
+2. If using the manual route, select **Add from link**, enter `https://github.com/DanLen97/ha-thermostat-schedule`, and select **Add**. With either route, connect GitHub if prompted and confirm adding the repository. If the content type is not detected, select **Integration**.
 3. Open **Thermostat Schedule**, select **Install**, check the version in the dialog, then confirm. The integration setup may open automatically; if Home Assistant requests a restart, follow the repair notification.
 4. Proceed to [Configure thermostats](#configure-thermostats).
 
 ### Option B — HACS (older supported Home Assistant versions)
 
-1. Open HACS, then its three-dot menu in the upper-right, and choose **Custom repositories**.
-2. Paste `https://github.com/DanLen97/ha-thermostat-schedule`, select **Integration**, and add it.
+[![Open repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
+
+1. Open the custom repository using the button above and confirm adding it, or open HACS, then its three-dot menu in the upper-right, and choose **Custom repositories**.
+2. For the manual route, paste `https://github.com/DanLen97/ha-thermostat-schedule`, select **Integration**, and add it.
 3. Find **Thermostat Schedule** in HACS, open its page and select **Download**. Choose the desired version, then restart Home Assistant.
 4. Proceed to [Configure thermostats](#configure-thermostats).
 
@@ -114,8 +124,10 @@ If the repository has no releases, Marketplace/HACS installs the latest commit o
 
 ## Configure thermostats
 
-1. If setup is not already open, go to **Settings > Devices & services > Add integration**, search **Thermostat Schedule** and open it.
-2. Enter the Zigbee2MQTT **base topic** (normally `zigbee2mqtt`). Leave the device field empty to discover supported thermostats. Select the correct discovered device, or enter its exact friendly name or IEEE address manually.
+[![Set up Thermostat Schedule in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=thermostat_schedule)
+
+1. After installation, if setup is not already open, use the button above or go to **Settings > Devices & services > Add integration**, search **Thermostat Schedule** and open it.
+2. Enter the Zigbee2MQTT **base topic** (normally `zigbee2mqtt`). Leave the device field empty to discover supported thermostats. Select the correct discovered device, or enter its exact friendly name or IEEE address manually. On Home Assistant 2026.11.0 or newer, the first thermostat setup also offers optional automatic dashboard card loading (off by default); read [how to choose a loading method](#choose-a-card-loading-method) before enabling it.
 3. Manual identification still requires uniquely matching supported metadata from Zigbee2MQTT. Setup never guesses an identity from a name alone. Check that Zigbee2MQTT is online and the correct `<base>/bridge/devices` metadata is available if discovery fails.
 4. Repeat for each thermostat. Each sensor binds to the stable base-topic/IEEE-address identity; several devices may share one base topic. Separate Zigbee2MQTT instances must use **distinct, non-overlapping** base namespaces: for example, `zigbee2mqtt-home` and `zigbee2mqtt-garage` are fine; `zigbee2mqtt` and `zigbee2mqtt/garage` are not. Wildcards, leading/trailing slashes, empty topic levels and ambiguous device names are not accepted.
 5. The integration creates one native schedule sensor per configured thermostat. The existing climate entity remains separate. If the Zigbee2MQTT friendly name changes, the integration resolves the new topic from the same verified identity and preserves the existing HA entity and device. Reports from retired topics are ignored. After a rename, ambiguity, lost connection or device change, wait for the integration to re-establish identity and receive an eligible schedule report before saving.
@@ -124,14 +136,30 @@ Legacy configuration entries (version 1, IEEE-only IDs) are migrated in place to
 
 ## Add the dashboard card
 
-The integration serves the included JavaScript itself, after its setup is loaded. It **does not automatically register a Lovelace resource**: the installation is an integration rather than a standalone dashboard plugin.
+The integration serves the bundled JavaScript itself. Choose one loading method; both use the same card and neither automatically adds or changes dashboard cards.
 
-1. In Home Assistant, open **Settings > Dashboards**, then **Resources** from the top-right menu (enable Advanced mode for your user if needed).
+### Choose a card loading method
+
+**Optional automatic loading (Home Assistant 2026.11.0+).** During the first thermostat setup, you can explicitly opt in to automatic card loading. The checkbox defaults to off. Before enabling it, check [dashboard resources](https://my.home-assistant.io/redirect/lovelace_resources/), any YAML-managed Lovelace resources, and any separately configured frontend extra modules: remove any existing registrations of this card that you no longer intend to use, including URLs with a cache-busting query, and reload resources. If you cannot verify that no other loader registers this card, leave automatic loading off. The integration does not inspect, overwrite or silently remove your resource settings.
+
+With this opt-in, the integration registers the bundled JavaScript using Home Assistant's extra frontend module API, not as a persistent Lovelace resource. Subsequent thermostats inherit automatic loading only when every existing entry opted in. Existing installations and legacy/manual entries stay manual; a mixed configuration does not enable automatic loading. There is no silent migration. If simultaneous first-time setups choose conflicting loading methods, the conflicting setup is stopped: restart that setup flow to use the established method. Home Assistant versions before 2026.11.0 always use manual loading. Reload the browser or Companion app after setup (or restart Home Assistant if requested), then proceed to dashboard placement below. Do not manually register the same module as well.
+
+**Manual loading (default; all supported Home Assistant versions).** If you already have this card's resource registered, keep it and skip adding a duplicate. Otherwise:
+
+[![Open Home Assistant dashboard resources](https://my.home-assistant.io/badges/lovelace_resources.svg)](https://my.home-assistant.io/redirect/lovelace_resources/)
+
+1. Open the resource settings using the button above or in **Settings > Dashboards > Resources** (top-right menu; enable Advanced mode for your user if needed).
 2. Select **Add resource** and enter:
    - URL: `/thermostat_schedule/thermostat-schedule-card.js`
    - Type: **JavaScript module**
-3. Reload the browser. Edit a dashboard, add a card, find **Thermostat Schedule**, then select the native schedule sensor of the intended thermostat in the card settings. Add a separate card for another thermostat.
-4. The compact card defaults to today's weekday in Home Assistant's configured time zone and the five optional settings are independently configurable, all off by default: card title, device model, legend, weekday/weekend/all quick selection, and read-only graphs in the weekday chips. Quick-selection shortcuts appear only in Copy day mode when enabled. The main day graph and exact controls edit the schedule; the small previews never edit temperatures. When today's weekday is selected, a subtle, thin solid line with a small triangle at the top marks the current minute on the main graph, without a bottom tick. It uses Home Assistant's configured time zone (falling back to the browser's local time), updates automatically while the card is open, is hidden for other weekdays and in mini previews, and is non-interactive: it never changes the schedule or sends MQTT commands.
+3. Reload the browser. See the YAML alternative below if resources are managed in YAML.
+
+### Place and configure the card
+
+[![Open Home Assistant dashboards](https://my.home-assistant.io/badges/lovelace_dashboards.svg)](https://my.home-assistant.io/redirect/lovelace_dashboards/)
+
+1. Open a dashboard, enter edit mode, add a card, find **Thermostat Schedule**, then select the native schedule sensor of the intended thermostat in the card settings. Add a separate card for another thermostat.
+2. The compact card defaults to today's weekday in Home Assistant's configured time zone and the five optional settings are independently configurable, all off by default: card title, device model, legend, weekday/weekend/all quick selection, and read-only graphs in the weekday chips. Quick-selection shortcuts appear only in Copy day mode when enabled. The main day graph and exact controls edit the schedule; the small previews never edit temperatures. When today's weekday is selected, a subtle, thin solid line with a small triangle at the top marks the current minute on the main graph, without a bottom tick. It uses Home Assistant's configured time zone (falling back to the browser's local time), updates automatically while the card is open, is hidden for other weekdays and in mini previews, and is non-interactive: it never changes the schedule or sends MQTT commands.
 
 Alternatively, configure a manual card in dashboard YAML:
 
@@ -140,7 +168,9 @@ type: custom:thermostat-schedule-card
 entity: sensor.example_native_schedule
 ```
 
-Replace the example entity ID with the actual schedule sensor. If you intentionally manage dashboard resources in YAML, add the same resource URL with `type: module` to your existing `lovelace.resources` configuration and reload resources. Do not use a duplicate `/local/` or `/hacsfiles/` path: this integration serves the URL shown above. After updating, restart Home Assistant to load the new integration, reload the dashboard resource and refresh the browser. The current backend and card must be updated together. If the expected device identity is missing or incompatible, schedules may still be displayed but saving is blocked. If necessary, change the resource's cache-busting query to a new value (for example `?v=2`) to force a fresh browser fetch. Then review the current schedule again before saving. Do not construct, manually copy, or bypass the identity token to work around a version mismatch.
+Replace the example entity ID with the actual schedule sensor. If you intentionally manage dashboard resources in YAML and use manual loading, add the same resource URL with `type: module` to your existing `lovelace.resources` configuration and reload resources. Do not use a duplicate `/local/` or `/hacsfiles/` path: this integration serves the URL shown above. The dashboard YAML card itself is identical with either loading method.
+
+After updating, restart Home Assistant to load the new integration if required. With manual loading, reload the dashboard resource; with automatic loading, do not add a resource. Hard-refresh the browser or reload the Companion app frontend if an old cached module remains. For a manually managed resource only, changing its cache-busting query to a new value (for example `?v=2`) can force a fresh fetch; update the existing resource rather than adding another. If the card is missing, verify that the intended loading method is active and only one registration exists. Manual loading is the fallback for installations configured to load manually (unchecked, older, legacy or mixed entries), not for an automatic opt-in that temporarily failed. The saved automatic preference remains enabled after a registration failure and can retry successfully at the next Home Assistant restart. Do not add a manual resource while that preference is enabled. If the registration failure requests a restart, restart Home Assistant first, then refresh the frontend and check whether the module loaded. If loading still fails, report the issue; choose manual loading during a fresh configuration only when safe, without blindly deleting existing entries or resources. The current backend and card must be updated together. If the expected device identity is missing or incompatible, schedules may still be displayed but saving is blocked. Then review the current schedule again before saving. Do not construct, manually copy, or bypass the identity token to work around a version mismatch.
 
 ## Editing, save and recovery
 
@@ -177,7 +207,7 @@ New models should remain isolated from HA transport and UI code. Implement the `
 
 ## Development and tests
 
-The pinned mocked backend tests run on Python 3.13 and Home Assistant 2026.2.3. Marketplace installation and read-only dashboard usage have been observed, and successful schedule saves on both real supported models have been reported by a thermostat owner. The older HACS/manual installation paths and full independent physical acceptance remain unverified. CI is configured to run the test suites, compile and type-check the card, and check that its generated bundle matches the shipped file. A separate manually triggered workflow validates Home Assistant and HACS metadata. For standalone adapter unit tests:
+The pinned mocked backend tests run on Python 3.13 and Home Assistant 2026.2.3. Marketplace installation and read-only dashboard usage have been observed, and successful schedule saves on both real supported models have been reported by a thermostat owner. The older HACS/manual installation paths and full independent physical acceptance remain unverified. Automatic card loading uses the documented frontend API and is gated to stable Home Assistant 2026.11.0 or newer (the Core 2026.11.0 / frontend 20261028.4 source includes [the frontend loading fix](https://github.com/home-assistant/frontend/pull/54444)). Its lifecycle is covered by the pinned mocked backend tests with a simulated modern-version gate, and duplicate module imports by synthetic frontend tests. Automatic loading has not yet been live-tested in Home Assistant 2026.11+ or the Companion app. CI is configured to run the test suites, compile and type-check the card, and check that its generated bundle matches the shipped file. A separate manually triggered workflow validates Home Assistant and HACS metadata. For standalone adapter unit tests:
 
 ```sh
 python -m unittest discover -s tests -p test_sonoff.py
@@ -209,5 +239,5 @@ Project-authored code and the original icon use the MIT license. The bundled Lit
 
 - [Home Assistant Marketplace](https://www.home-assistant.io/integrations/marketplace/) · [how versions are selected](https://contributors.home-assistant.io/marketplace/how-it-works/#versions)
 - [HACS custom repositories](https://www.hacs.xyz/docs/faq/custom_repositories/) · [downloads and version selection](https://www.hacs.xyz/docs/use/repositories/dashboard/) · [integration requirements](https://www.hacs.xyz/docs/publish/integration/)
-- [Home Assistant dashboard resources](https://contributors.home-assistant.io/frontend/custom-ui/resources/) · [publishing custom integrations](https://contributors.home-assistant.io/marketplace/guides/integrations/)
+- [Home Assistant dashboard resources](https://contributors.home-assistant.io/frontend/custom-ui/resources/) · [publishing custom integrations](https://contributors.home-assistant.io/marketplace/guides/integrations/) | [My Home Assistant repository links](https://contributors.home-assistant.io/marketplace/guides/catalog/#the-link-to-your-repository)
 - [Zigbee2MQTT SONOFF TRVZB](https://www.zigbee2mqtt.io/devices/TRVZB.html) · [Lidl Silvercrest 368308_2010](https://www.zigbee2mqtt.io/devices/368308_2010.html) · [Silvercrest converter](https://github.com/Koenkk/zigbee-herdsman-converters/blob/master/src/lib/legacy.ts)

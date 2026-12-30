@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Thermostat-Zeitplan verbinden",
+        "description": "Wähle das Zigbee2MQTT-Basistopic. Lasse das optionale Gerätefeld leer, um unterstützte Thermostate zu finden, oder gib den exakten Gerätenamen bzw. die IEEE-Adresse ein.",
+        "data": {
+          "base_topic": "Zigbee2MQTT-Basistopic",
+          "friendly_name": "Gerätename (Friendly Name) oder IEEE-Adresse (optional)",
+          "auto_load_card": "Dashboard-Karte automatisch laden"
+        },
+        "data_description": {
+          "auto_load_card": "Nur aktivieren, wenn die Thermostat-Schedule-Karte noch nicht als Dashboard-Ressource oder in frontend extra_module_url registriert ist (auch nicht mit Versionszusatz oder in YAML). Das automatische Laden gilt für alle konfigurierten Thermostate und erstellt oder ändert kein Dashboard."
+        }
+      },
+      "select_device": {
+        "title": "Thermostat auswählen",
+        "description": "Wähle ein gefundenes unterstütztes Thermostat oder gib dessen Kennung manuell ein.",
+        "data": {
+          "device": "Thermostat"
+        }
+      },
+      "manual": {
+        "title": "Thermostat manuell identifizieren",
+        "description": "Gib den exakten Gerätenamen oder die IEEE-Adresse ein. Zigbee2MQTT muss passende Metadaten eines unterstützten Geräts melden, bevor die Integration konfiguriert werden kann.",
+        "data": {
+          "friendly_name": "Gerätename oder IEEE-Adresse"
+        }
+      }
+    },
+    "error": {
+      "invalid_topic": "Gib gültige MQTT-Topic-Segmente ohne Platzhalter oder leere Ebenen ein.",
+      "mqtt_unavailable": "Richte zuerst MQTT in Home Assistant ein.",
+      "device_not_found": "Zigbee2MQTT hat kein eindeutig passendes unterstütztes Thermostat gemeldet.",
+      "overlapping_base": "Zwei Zigbee2MQTT-Basistopics dürfen nicht ineinander verschachtelt sein. Verwende getrennte, nicht überlappende Basistopics."
+    },
+    "abort": {
+      "already_configured": "Dieses Thermostat ist für diese Zigbee2MQTT-Instanz bereits konfiguriert.",
+      "overlapping_base": "Zwei Zigbee2MQTT-Basistopics dürfen nicht ineinander verschachtelt sein.",
+      "card_loading_policy_changed": "Die Einstellung zum automatischen Laden der Dashboard-Karte wurde in einer anderen Einrichtung geändert. Starte diese Einrichtung erneut, um die nun geltende gemeinsame Einstellung zu verwenden."
+    }
+  }
+}

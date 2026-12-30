@@ -58,7 +58,7 @@ async def test_discovery_selector_only_supported_and_revalidates_current_name(ha
         metadata(A, "bath", "TRVZB"), metadata(B, "new bedroom", "368308_2010")])
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"base_topic": BASE, "friendly_name": "new bedroom",
-                              "ieee_address": B, "model": "368308_2010"}
+                              "ieee_address": B, "model": "368308_2010", "auto_load_card": False}
     assert result["result"].unique_id == DeviceIdentity(BASE, B).key
     mqtt_mock.async_publish.assert_not_called()
 
