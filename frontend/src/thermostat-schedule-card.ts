@@ -870,7 +870,7 @@ export class ThermostatScheduleCard extends LitElement {
           ${selectedReport.prefix_unknown ? html`<p class="feedback">${text("Unbekannt vor","Unknown before")} ${minuteLabel(selectedReport.events[0].start_minute)}</p>` : nothing}
           <ul class="reported-events">${selectedReport.events.map(event=>html`<li class="reported-event">${minuteLabel(event.start_minute)} · ${number(event.temperature)} °C</li>`)}</ul>
         `) : html`<p class="empty">${reportedDays.statuses[chosen]==="empty" ? text("Gemeldeter leerer Zeitplan · Solltemperatur unbekannt","Reported empty schedule · heating target unknown") : reportedDays.statuses[chosen]==="invalid" ? text("Ungültiger gemeldeter Zeitplan","Invalid reported schedule") : text("Kein gemeldeter Zeitplan","No reported schedule")}</p>`}
-      ` : html`<p class="empty">${text("Kein gemeldeter Zeitplan","No reported schedule")}</p>`}
+      ` : html`<p class="empty">${isRecord(raw) && raw.kind==="events" && raw.status==="invalid" ? text("Ungültiger gemeldeter Zeitplan","Invalid reported schedule") : text("Kein gemeldeter Zeitplan","No reported schedule")}</p>`}
     </ha-card>`;
   }
 

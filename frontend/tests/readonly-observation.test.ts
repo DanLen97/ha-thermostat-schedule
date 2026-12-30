@@ -246,4 +246,18 @@ describe("read-only observation card",()=>{
     expect(root.textContent).toContain("not confirmed empty");
   });
 
+  it("distinguishes an invalid Aqara event report from an absent report without rendering values",async()=>{
+    const invalid={kind:"events",status:"invalid",events:[],selected_days:[]};
+    const {card,root}=await mount(invalid);
+    assertReadOnly(root);
+    expect(root.querySelector(".chart,.reported-event")).toBeNull();
+    expect(root.querySelector(".empty")?.textContent).toContain("Invalid reported schedule");
+    card.hass=hass({observation:invalid},"de");
+    await card.updateComplete;
+    expect(root.querySelector(".empty")?.textContent).toContain("Ungültiger gemeldeter Zeitplan");
+    card.hass=hass({observation:null});
+    await card.updateComplete;
+    expect(root.querySelector(".empty")?.textContent).toContain("No reported schedule");
+  });
+
 });
