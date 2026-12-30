@@ -11,7 +11,31 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+import json
 from math import isfinite
+
+
+def strict_json_loads(payload):
+    """Reject ambiguous objects and non-finite JSON numbers at every level."""
+    def object_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON object key")
+            result[key] = value
+        return result
+
+    def finite_float(value):
+        number = float(value)
+        if not isfinite(number):
+            raise ValueError("Non-finite JSON number")
+        return number
+
+    def reject_constant(_value):
+        raise ValueError("Non-finite JSON number")
+
+    return json.loads(payload, object_pairs_hook=object_pairs,
+                      parse_float=finite_float, parse_constant=reject_constant)
 
 
 @dataclass
