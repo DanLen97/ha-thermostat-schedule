@@ -26,6 +26,20 @@
         "data": {
           "friendly_name": "Gerätename oder IEEE-Adresse"
         }
+      },
+      "provenance": {
+        "title": "Bedingte Zeitplanänderungen",
+        "description": "Standardmäßig ist der Zeitplan schreibgeschützt. Aktiviere Änderungen nur, wenn du die dokumentierten Geräteoptionen (filtered_cache für alle nativen Zeitplanfelder, retain: false, optimistic: false) vor einem vollständigen Neustart von Zigbee2MQTT gesetzt hast und diese Einstellungen bis zur erneuten Prüfung und zum Neustart unverändert lässt. Die Integration prüft zusätzlich die gemeldete Bridge-Konfiguration.",
+        "data": {
+          "confirm_static_report_policy": "Ich bestätige die statische Konfiguration und den Neustart von Zigbee2MQTT."
+        }
+      },
+      "reconfigure": {
+        "title": "Bedingte Zeitplanänderungen",
+        "description": "Standardmäßig ist der Zeitplan schreibgeschützt. Aktiviere Änderungen nur, wenn du die dokumentierten Geräteoptionen (filtered_cache für alle nativen Zeitplanfelder, retain: false, optimistic: false) vor einem vollständigen Neustart von Zigbee2MQTT gesetzt hast und diese Einstellungen bis zur erneuten Prüfung und zum Neustart unverändert lässt. Die Integration prüft zusätzlich die gemeldete Bridge-Konfiguration.",
+        "data": {
+          "confirm_static_report_policy": "Ich bestätige die statische Konfiguration und den Neustart von Zigbee2MQTT."
+        }
       }
     },
     "error": {
@@ -37,7 +51,10 @@
     "abort": {
       "already_configured": "Dieses Thermostat ist für diese Zigbee2MQTT-Instanz bereits konfiguriert.",
       "overlapping_base": "Zwei Zigbee2MQTT-Basistopics dürfen nicht ineinander verschachtelt sein.",
-      "card_loading_policy_changed": "Die Einstellung zum automatischen Laden der Dashboard-Karte wurde in einer anderen Einrichtung geändert. Starte diese Einrichtung erneut, um die nun geltende gemeinsame Einstellung zu verwenden."
+      "card_loading_policy_changed": "Die Einstellung zum automatischen Laden der Dashboard-Karte wurde in einer anderen Einrichtung geändert. Starte diese Einrichtung erneut, um die nun geltende gemeinsame Einstellung zu verwenden.",
+      "device_not_found": "Zigbee2MQTT hat kein eindeutig passendes unterstütztes Thermostat gemeldet.",
+      "reconfigure_not_supported": "Für dieses Thermostat gibt es keine zusätzliche Schreibfreigabe.",
+      "reconfigure_successful": "Die Einstellungen wurden aktualisiert."
     }
   }
 }

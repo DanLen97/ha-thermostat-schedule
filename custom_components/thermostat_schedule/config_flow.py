@@ -12,7 +12,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from .adapters import MODELS
 from .card_loading import inherits_auto_card_loading, supports_auto_card_loading
-from .const import DOMAIN, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_MODEL, DEFAULT_BASE_TOPIC, CONF_AUTO_LOAD_CARD
+from .const import DOMAIN, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_MODEL, DEFAULT_BASE_TOPIC, CONF_AUTO_LOAD_CARD, CONF_STATIC_REPORT_POLICY
 from .identity import DeviceDirectory, DeviceRecord, bases_overlap, valid_topic_path
 
 MANUAL = "__manual__"
@@ -100,7 +100,9 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 old_record = self._directory.resolve_ieee(selection)
                 self._directory = await self._discover(self._base)
                 record = self._directory.resolve_ieee(selection)
-                if record and old_record and record.model_id == old_record.model_id:
+                if (record and old_record and record.model_id == old_record.model_id
+                        and record.profile_id == old_record.profile_id
+                        and record.contract_revision == old_record.contract_revision):
                     return await self._create_device(record)
                 errors["base"] = "device_not_found"
         options = {
@@ -136,12 +138,44 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return any(identity.matches(entry.data.get(CONF_BASE_TOPIC), entry.data.get(CONF_IEEE_ADDRESS))
                    for entry in self._async_current_entries())
 
-    async def _create_device(self, record: DeviceRecord):
+    async def async_step_provenance(self, user_input=None):
+        if user_input is not None:
+            original = self._provenance_record
+            if not await mqtt.async_wait_for_mqtt_client(self.hass):
+                return self.async_abort(reason="device_not_found")
+            directory = await self._discover(original.identity.base_topic)
+            record = directory.resolve_ieee(original.identity.ieee_address)
+            if (record is None or record.model_id != original.model_id
+                    or record.profile_id != original.profile_id
+                    or record.contract_revision != original.contract_revision):
+                return self.async_abort(reason="device_not_found")
+            return await self._create_device(record,
+                confirmed_policy=user_input.get(CONF_STATIC_REPORT_POLICY) is True)
+        return self.async_show_form(step_id="provenance",
+            data_schema=vol.Schema({vol.Optional(CONF_STATIC_REPORT_POLICY, default=False): bool}))
+
+    async def async_step_reconfigure(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        definition = MODELS.get(entry.data.get(CONF_MODEL))
+        if not definition or not definition.direct_report_keys:
+            return self.async_abort(reason="reconfigure_not_supported")
+        if user_input is not None:
+            return self.async_update_reload_and_abort(entry, data_updates={
+                CONF_STATIC_REPORT_POLICY: user_input.get(CONF_STATIC_REPORT_POLICY) is True,
+            })
+        return self.async_show_form(step_id="reconfigure",
+            data_schema=vol.Schema({vol.Optional(CONF_STATIC_REPORT_POLICY,
+                default=entry.data.get(CONF_STATIC_REPORT_POLICY) is True): bool}))
+
+    async def _create_device(self, record: DeviceRecord, *, confirmed_policy=None):
         identity = record.identity
         if self._duplicate_identity(identity):
             return self.async_abort(reason="already_configured")
         if self._overlapping_base(identity.base_topic):
             return self.async_abort(reason="overlapping_base")
+        if MODELS[record.model_id].direct_report_keys and confirmed_policy is None:
+            self._provenance_record = record
+            return await self.async_step_provenance()
         await self.async_set_unique_id(identity.key)
         self._abort_if_unique_id_configured()
         if self._duplicate_identity(identity):
@@ -163,7 +197,11 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             title=f"{record.friendly_name} schedule",
             data={CONF_BASE_TOPIC: identity.base_topic, CONF_FRIENDLY_NAME: record.friendly_name,
                   CONF_IEEE_ADDRESS: identity.ieee_address, CONF_MODEL: record.model_id,
-                  CONF_AUTO_LOAD_CARD: auto_load},
+                  CONF_AUTO_LOAD_CARD: auto_load,
+                  **({"profile_id": record.profile_id, "contract_revision": record.contract_revision}
+                     if record.profile_id else {}),
+                  **({CONF_STATIC_REPORT_POLICY: confirmed_policy is True}
+                     if MODELS[record.model_id].direct_report_keys else {})},
         )
 
     async def _discover(self, base: str) -> DeviceDirectory:
