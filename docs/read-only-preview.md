@@ -59,6 +59,30 @@ current-time marker is omitted in these previews. No effective temperature
 is inferred across missing days, modes, banks or unreported intervals.
 There is no physical write confirmation.
 
+<details>
+<summary>Preview screenshots (Aqara event list and TV02 day graph)</summary>
+
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">Aqara E1 · reported events</th>
+      <th align="center">TV02 · named-day observations</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" valign="top"><a href="../images/card-aqara-readonly.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/card-aqara-readonly-dark.png"><source media="(prefers-color-scheme: light)" srcset="../images/card-aqara-readonly.png"><img src="../images/card-aqara-readonly.png" alt="Read-only Aqara E1 card showing four reported events with relative next-day annotations, program member days, and a warning that cached event temperatures are not verified effective output" width="360"></picture></a></td>
+      <td align="center" valign="top"><a href="../images/card-tv02-readonly.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/card-tv02-readonly-dark.png"><source media="(prefers-color-scheme: light)" srcset="../images/card-tv02-readonly.png"><img src="../images/card-tv02-readonly.png" alt="Read-only Tuya TV02 card showing seven named weekday chips, missing days blank, an unverified mode hint, and a noninteractive graph with reported temperature events" width="360"></picture></a></td>
+    </tr>
+  </tbody>
+</table>
+
+Actual card screenshots captured with synthetic schedules in a mocked
+Home Assistant dashboard, not physical hardware tests. No schedule
+commands were sent.
+
+</details>
+
 ## Exact preview model allowlist
 
 These are definition-model IDs as shown by Zigbee2MQTT, not broad product
