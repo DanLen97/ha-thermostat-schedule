@@ -9,12 +9,20 @@
 
 A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest thermostats. Drag temperature steps and time boundaries, edit exact values, or copy a day's plan across the week.
 
-<p align="center">
-  <a href="images/card-compact.png"><img src="images/card-compact.png" alt="Compact thermostat schedule card with day navigation chips, daily temperature graph and Copy day action" width="360"></a>
-  <a href="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded thermostat schedule card with optional title, model, legend and weekday graph previews" width="360"></a>
-  <br>
-  <sub>Compact editor (default) · Expanded view with optional display details</sub>
-</p>
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">Compact editor (default)</th>
+      <th align="center">Expanded view</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" valign="top"><a href="images/card-compact.png"><img src="images/card-compact.png" alt="Compact thermostat schedule card with day navigation chips, daily temperature graph and Copy day action" width="360"></a></td>
+      <td align="center" valign="top"><a href="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded thermostat schedule card with optional title, model, legend and weekday graph previews" width="360"></a></td>
+    </tr>
+  </tbody>
+</table>
 
 <p align="center">
   <a href="#installation"><strong>Install</strong></a> ·
