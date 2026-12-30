@@ -13,7 +13,7 @@ from .adapters import MODELS
 from .card_loading import inherits_auto_card_loading, supports_auto_card_loading
 from .const import DOMAIN, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_MODEL, DEFAULT_BASE_TOPIC, CONF_AUTO_LOAD_CARD, CONF_STATIC_REPORT_POLICY
 from .identity import DeviceDirectory, DeviceRecord, bases_overlap, valid_topic_path
-from .provenance import strict_json_loads
+from .observation import bounded_observation_json
 
 MANUAL = "__manual__"
 CONF_DEVICE = "device"
@@ -239,7 +239,7 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         @callback
         def on_devices(message):
             try:
-                payload = strict_json_loads(message.payload)
+                payload = bounded_observation_json(message.payload, limit=16 * 1024 * 1024, max_nodes=500000)
             except (TypeError, ValueError, RecursionError):
                 if not future.done():
                     future.set_result([])

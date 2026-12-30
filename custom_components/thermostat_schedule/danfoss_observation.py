@@ -64,6 +64,12 @@ def _structured_events(raw: object) -> list[dict]:
     return result
 
 
+def clock_invalid_snapshot() -> ObservationSnapshot:
+    """Historical fault: a passive cached report cannot prove program recovery."""
+    return ObservationSnapshot(dict.fromkeys(DAYS),
+        {"kind": "days", "status": "invalid", "days": {}, "reason": "clock_invalid"})
+
+
 class DanfossObservationCodec:
     """Strict single-day paired reports; display-only, without MQTT operations."""
 
@@ -97,11 +103,13 @@ class DanfossObservationCodec:
 
     def observe(self, payload: dict, previous: ObservationSnapshot, *,
                 retained: bool) -> ObservationSnapshot | None:
+        if previous.observation and previous.observation.get("reason") == "clock_invalid":
+            return clock_invalid_snapshot()
         status_code = payload.get("system_status_code")
         if isinstance(status_code, str) and "invalid_clock_information" in status_code.split(","):
             # E10 may accompany program loss after power or firmware events.
             # It is not proof of empty storage; discard cached observations.
-            return ObservationSnapshot.empty()
+            return clock_invalid_snapshot()
         native = set(DAY_KEYS).intersection(payload)
         if not native and "weekly_schedule" not in payload:
             return None

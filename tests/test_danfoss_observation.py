@@ -84,12 +84,11 @@ def test_invalid_clock_clears_all_cached_plans_without_claiming_empty_or_restori
         "system_status_code": "low_battery,invalid_clock_information",
     }, old, retained=False)
     assert all(value is None for value in cleared.week_schedule.values())
-    assert cleared.observation is None
-    assert codec.observe({"system_status_code": "ok"}, cleared, retained=False) is None
+    assert cleared.observation == {"kind":"days","status":"invalid","days":{},"reason":"clock_invalid"}
+    assert codec.observe({"system_status_code": "ok"}, cleared, retained=False) == cleared
     assert old.week_schedule["monday"] is not None
     new = codec.observe(paired(day="friday"), cleared, retained=False)
-    assert new.week_schedule["friday"] is not None
-    assert new.week_schedule["monday"] is None
+    assert new == cleared
 
 
 def test_mixed_or_unknown_day_report_invalidates_relevant_cache_not_unrelated_day():

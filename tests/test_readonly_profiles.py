@@ -90,11 +90,12 @@ async def test_registered_readonly_profile_through_config_sensor_and_save_fences
         assert attrs()["observation"] is None
         await deliver(hass, "bridge/info", bridge_info())
         await deliver(hass, NAME, valid, retain=True)
+        assert attrs()["observation"] is None
+        await deliver(hass, NAME, {**valid, "device": {"ieeeAddr": IEEE}})
         detail = attrs()["observation"]
         assert detail["kind"] == kind
         assert detail["status"] in ("cached", "unverified")
-        if kind in ("events", "bank_unverified"):
-            assert all(value is None for value in attrs()["week_schedule"].values())
+        assert all(value is None for value in attrs()["week_schedule"].values())
         assert set(attrs()["schedule_freshness"].values()) <= {"cached", "unknown"}
         assert attrs()["write_eligible_days"] == []
         assert attrs()["save_operation"] is None
@@ -118,3 +119,39 @@ async def test_registered_readonly_profile_through_config_sensor_and_save_fences
         mqtt_mock.async_publish.assert_not_called()
     finally:
         assert await hass.config_entries.async_unload(entry_id)
+
+@pytest.mark.asyncio
+async def test_danfoss_clock_invalid_remains_latched_across_ok_replay_and_reload(hass, mqtt_mock):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.thermostat_schedule.identity import DeviceIdentity
+    row = metadata("014G2461")
+    record = DeviceDirectory(BASE, [row], MODELS).resolve_ieee(IEEE)
+    entry = MockConfigEntry(domain=DOMAIN,title=NAME,version=2,
+        unique_id=DeviceIdentity(BASE,IEEE).key, data={"base_topic":BASE,"friendly_name":NAME,"ieee_address":IEEE,
+            "model":"014G2461","profile_id":record.profile_id,"contract_revision":record.contract_revision,
+            "profile_fingerprint":record.profile_fingerprint,"confirm_readonly":True})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id=next(x.entity_id for x in hass.states.async_all("sensor") if x.attributes.get("write_mode")=="readonly")
+    def attrs(): return hass.states.get(entity_id).attributes
+    await deliver(hass,"bridge/devices",[row])
+    await deliver(hass,"bridge/info",bridge_info())
+    await deliver(hass,NAME,paired())
+    assert attrs()["observation"]["status"]=="cached"
+    await deliver(hass,NAME,{"system_status_code":"invalid_clock_information",**paired()})
+    assert attrs()["observation"]=={"kind":"days","status":"invalid","days":{},"reason":"clock_invalid"}
+    assert entry.data["readonly_clock_invalid"] is True
+    await deliver(hass,NAME,{"system_status_code":"ok",**paired()})
+    assert attrs()["observation"]["reason"]=="clock_invalid"
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await deliver(hass,"bridge/devices",[row])
+    await deliver(hass,"bridge/info",bridge_info())
+    await deliver(hass,NAME,{"system_status_code":"ok",**paired()})
+    assert attrs()["observation"]["reason"]=="clock_invalid"
+    assert attrs()["observation"]["days"]=={}
+    assert all(value is None for value in attrs()["week_schedule"].values())
+    assert entry.data["readonly_clock_invalid"] is True
+    mqtt_mock.async_publish.assert_not_called()
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .schedule import DAYS
+from .provenance import strict_json_loads
 
 
 @dataclass(frozen=True)
@@ -57,3 +58,32 @@ def matches_observation_version(payload: object, base: str) -> bool:
         and isinstance(advanced, Mapping)
         and advanced.get("output") in ("json", "attribute_and_json")
     )
+
+# Bound untrusted MQTT payload and tree traversal before model parsing.
+STATE_LIMIT = 64 * 1024
+BRIDGE_LIMIT = 4 * 1024 * 1024
+
+
+def bounded_observation_json(payload: object, *, limit: int = STATE_LIMIT,
+                             max_nodes: int = 10000) -> object:
+    """Strictly parse only bounded messages and reject excessively deep trees."""
+    if not isinstance(payload, (str, bytes)) or len(payload) > limit:
+        raise ValueError("Observation payload too large")
+    if isinstance(payload, str) and len(payload.encode("utf-8")) > limit:
+        raise ValueError("Observation payload too large")
+    result = strict_json_loads(payload)
+    pending = [(result, 0)]
+    nodes = 0
+    while pending:
+        item, depth = pending.pop()
+        nodes += 1
+        if depth > 32 or nodes > max_nodes:
+            raise ValueError("Observation payload too complex")
+        if isinstance(item, (dict, list)):
+            if len(item) + nodes > max_nodes:
+                raise ValueError("Observation payload too complex")
+            values = item.values() if isinstance(item, dict) else item
+            pending.extend((value, depth + 1) for value in values)
+            if len(pending) + nodes > max_nodes:
+                raise ValueError("Observation payload too complex")
+    return result

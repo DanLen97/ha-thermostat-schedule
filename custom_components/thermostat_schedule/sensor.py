@@ -14,12 +14,14 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_call_later
 
 from .adapters import MODELS
-from .identity import DeviceDirectory, DeviceIdentity, DeviceRecord
+from .identity import DeviceDirectory, DeviceIdentity, DeviceRecord, normalize_ieee
 from .const import DOMAIN, DEFAULT_MODEL, CONF_MODEL, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_STATIC_REPORT_POLICY
 from .schedule import DAYS, ScheduleState
 from .provenance import DirectReportPolicy, strict_json_loads
 from .scope import ProgramScope, SCOPE_ID, SCOPE_GROUPS
-from .observation import ObservationSnapshot, matches_observation_version
+from .observation import (BRIDGE_LIMIT, ObservationSnapshot, bounded_observation_json,
+                          matches_observation_version)
+from .danfoss_observation import clock_invalid_snapshot
 
 SAVE_TIMEOUT = 30
 # HA-lifetime ownership survives replacing a config-entry sensor during reload.
@@ -47,6 +49,8 @@ class ThermostatScheduleSensor(SensorEntity):
         self._observation = ObservationSnapshot.empty()
         self._observation_version_verified = False
         self._observation_allow_retained = True
+        self._readonly_clock_invalid = (definition.profile_id == "danfoss_ally_observation"
+                                        and data.get("readonly_clock_invalid") is True)
         self._report_policy = (DirectReportPolicy(definition.direct_report_keys)
                                if definition.direct_report_keys else None)
         # Bind every draft to its actual configuration, not its reusable HA name.
@@ -92,7 +96,7 @@ class ThermostatScheduleSensor(SensorEntity):
     @property
     def native_value(self):
         if self._observation_codec is not None:
-            detail = self._observation.observation
+            detail = self._display_observation().observation
             return "ready" if detail is not None and detail.get("status") in ("cached", "unverified", "empty") else None
         week = self._scope.week if self._scope is not None else self._schedule.week
         return "ready" if any(plan is not None for plan in week.values()) else None
@@ -124,14 +128,18 @@ class ThermostatScheduleSensor(SensorEntity):
                if self._scope is not None else {}),
         }
 
+    def _display_observation(self):
+        return clock_invalid_snapshot() if self._readonly_clock_invalid else self._observation
+
     @property
     def extra_state_attributes(self):
         if self._observation_codec is not None:
             return {
-                "week_schedule": self._observation.week_schedule,
-                "schedule_freshness": {day: "cached" if self._observation.week_schedule[day] is not None else "unknown"
-                                       for day in DAYS},
-                "observation": self._observation.observation,
+                # A cached pre-readonly card sees no editable legacy day at all.
+                # Observed data is available only through the dedicated renderer.
+                "week_schedule": dict.fromkeys(DAYS),
+                "schedule_freshness": dict.fromkeys(DAYS, "unknown"),
+                "observation": self._display_observation().observation,
                 "observation_version_status": "ready" if self._observation_version_verified else "waiting_for_pinned_bridge",
                 "write_eligible_days": [],
                 "save_operation": None,
@@ -474,12 +482,24 @@ class ThermostatScheduleSensor(SensorEntity):
         """Parse only passive observed state; never publish or promote evidence."""
         if not (self.available and self._identity_verified and self._observation_version_verified):
             return
-        if message.retain and not self._observation_allow_retained:
-            return
         try:
-            payload = strict_json_loads(message.payload)
+            payload = bounded_observation_json(message.payload)
             if not isinstance(payload, dict):
                 raise ValueError("Invalid observation")
+            claims = [payload[key] for key in ("ieeeAddr", "ieee_address") if key in payload]
+            if "device" in payload:
+                device = payload["device"]
+                if not isinstance(device, dict):
+                    raise ValueError("Invalid observation device metadata")
+                claims.extend(device[key] for key in ("ieeeAddr", "ieee_address") if key in device)
+            if any(normalize_ieee(claim) != self._identity.ieee_address for claim in claims):
+                raise ValueError("Observation identity mismatch")
+            # A retained anonymous topic may belong to a prior occupant even
+            # after entry reload, rename, or cache replay. Do not display it.
+            if message.retain and (not claims or not self._observation_allow_retained):
+                return
+            if self._readonly_clock_invalid:
+                return
             update = self._observation_codec.observe(payload, self._observation, retained=message.retain)
         except (TypeError, ValueError, RecursionError):
             self._observation = ObservationSnapshot.empty()
@@ -487,6 +507,14 @@ class ThermostatScheduleSensor(SensorEntity):
             self.async_write_ha_state()
             return
         if update is not None:
+            if (self._profile.profile_id == "danfoss_ally_observation"
+                    and update.observation and update.observation.get("reason") == "clock_invalid"):
+                # Persist only our integration's historical fault flag, not
+                # native payload, settings, or any device instruction.
+                self._readonly_clock_invalid = True
+                self.hass.config_entries.async_update_entry(self._entry, data={
+                    **self._entry.data, "readonly_clock_invalid": True,
+                })
             self._observation = update
             self.async_write_ha_state()
 
@@ -495,8 +523,8 @@ class ThermostatScheduleSensor(SensorEntity):
         if payload in ("online", "offline"):
             return payload
         try:
-            decoded = (strict_json_loads(payload) if self._report_policy is not None or self._profile.readonly
-                       else json.loads(payload))
+            decoded = (bounded_observation_json(payload, limit=1024, max_nodes=64) if self._profile.readonly
+                       else strict_json_loads(payload) if self._report_policy is not None else json.loads(payload))
             if isinstance(decoded, dict):
                 payload = decoded.get("state")
             elif isinstance(decoded, str):
@@ -641,8 +669,9 @@ class ThermostatScheduleSensor(SensorEntity):
         if self._removed:
             return
         try:
-            payload = (strict_json_loads(message.payload) if self._report_policy is not None or self._profile.readonly
-                       else json.loads(message.payload))
+            payload = (bounded_observation_json(message.payload, limit=BRIDGE_LIMIT, max_nodes=150000)
+                       if self._profile.readonly else strict_json_loads(message.payload)
+                       if self._report_policy is not None else json.loads(message.payload))
         except (TypeError, ValueError, RecursionError):
             payload = None
         directory = DeviceDirectory(self._identity.base_topic, payload, MODELS)
@@ -662,7 +691,7 @@ class ThermostatScheduleSensor(SensorEntity):
             if self._removed or not self._mqtt_connected:
                 return
             try:
-                payload = strict_json_loads(message.payload)
+                payload = bounded_observation_json(message.payload, limit=BRIDGE_LIMIT, max_nodes=150000)
             except (TypeError, ValueError, RecursionError):
                 payload = None
             verified = self._bridge_available and matches_observation_version(payload, self._identity.base_topic)
@@ -706,8 +735,15 @@ class ThermostatScheduleSensor(SensorEntity):
             return
         if (state := self._parse_availability(message)) is not None:
             self._bridge_available = state == "online"
-            if self._profile.readonly and not self._bridge_available:
+            if self._profile.readonly and (not self._bridge_available or self._desired_record is not None
+                    or self._latest_record is not None or self._observation_version_verified):
+                # Any new bridge status announcement after initial startup can precede replacement
+                # metadata and a new process/version. Drop the old subscription
+                # generation synchronously before accepting subsequent state.
                 self._observation_version_verified = False
+                self._latest_record = None
+                if self._desired_record is not None:
+                    self._request_binding(None, error="Bridge status changed", clear_schedule=True)
                 self._invalidate_write_baselines()
             if self._report_policy is not None:
                 self._report_policy.reset(forget_config=not self._bridge_available)

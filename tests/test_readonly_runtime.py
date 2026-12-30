@@ -94,8 +94,16 @@ async def test_passive_version_and_metadata_fence(hass, mqtt_mock, observed_sens
     assert attrs()["observation"] is None
     await deliver(hass, "bridge/info", bridge_info())
     await deliver(hass, NAME, {"fixture_schedule": True}, retain=True)
+    assert attrs()["observation"] is None
+    await deliver(hass, NAME, {"fixture_schedule": True, "device": {"ieeeAddr": IEEE}})
+    assert attrs()["observation"] is not None
     assert attrs()["observation"]["status"] == "cached"
-    assert attrs()["schedule_freshness"]["monday"] == "cached"
+    assert attrs()["schedule_freshness"]["monday"] == "unknown"
+    assert all(value is None for value in attrs()["week_schedule"].values())
+    await deliver(hass, NAME, {"fixture_schedule": True, "device": {"ieeeAddr": "0x0000000000000001"}})
+    assert attrs()["observation"] is None
+    await deliver(hass, NAME, {"fixture_schedule": True, "device": {"ieeeAddr": IEEE}})
+    assert attrs()["observation"] is not None
     assert attrs()["write_eligible_days"] == []
     assert attrs()["save_operation"] is None
     await deliver(hass, "bridge/info", bridge_info(version="2.14.5"))
@@ -118,6 +126,17 @@ async def test_passive_version_and_metadata_fence(hass, mqtt_mock, observed_sens
     assert attrs()["observation"] is None
     await deliver(hass, "renamed", {"fixture_schedule": True}, retain=True)
     assert attrs()["observation"] is None
+    await deliver(hass, "renamed", {"fixture_schedule": True})
+    assert attrs()["observation"] is not None
+    # Repeated online means a new metadata generation may be about to arrive.
+    await deliver(hass, "bridge/state", {"state": "online"})
+    assert attrs()["observation"] is None
+    await deliver(hass, "renamed", {"fixture_schedule": True})
+    assert attrs()["observation"] is None
+    await deliver(hass, "bridge/devices", [metadata(friendly_name="renamed")])
+    await deliver(hass, "renamed", {"fixture_schedule": True})
+    assert attrs()["observation"] is None
+    await deliver(hass, "bridge/info", bridge_info())
     await deliver(hass, "renamed", {"fixture_schedule": True})
     assert attrs()["observation"] is not None
     await deliver(hass, "bridge/state", {"state": "offline"})
@@ -194,3 +213,124 @@ def test_readonly_and_writable_profile_cannot_mix():
             contract_revision=1, raw_model_ids=frozenset({"Fixture"}), observation_codec=FixtureObservation)
     assert not MODELS["TRVZB"].matches_config({"confirm_readonly":True})
     assert not MODELS["Fixture"].matches_config({"profile_id":PROFILE,"contract_revision":1})
+
+@pytest.mark.asyncio
+async def test_readonly_bounds_and_explicit_identity_claims(hass, mqtt_mock, observed_sensor):
+    _, entity_id = observed_sensor
+    def attrs(): return hass.states.get(entity_id).attributes
+    await deliver(hass, "bridge/info", bridge_info())
+    for bad in [
+        {"device": {"ieeeAddr": None}},
+        {"ieee_address": "0x0000000000000001"},
+        {"ieeeAddr": IEEE, "device": {"ieee_address": "0x0000000000000001"}},
+        {"device": "invalid"},
+        {"padding": "x"*65536},
+        {"array": [0]*10001},
+    ]:
+        await deliver(hass, NAME, {"fixture_schedule": True, "device": {"ieeeAddr": IEEE}})
+        assert attrs()["observation"] is not None
+        await deliver(hass, NAME, {"fixture_schedule": True, **bad})
+        assert attrs()["observation"] is None
+    mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_readonly_reload_anonymous_retained_and_reconfigure_do_not_publish(hass, mqtt_mock, observed_sensor, hass_admin_user):
+    entry, entity_id = observed_sensor
+    await deliver(hass, "bridge/info", bridge_info())
+    await deliver(hass, NAME, {"fixture_schedule": True})
+    assert hass.states.get(entity_id).attributes["observation"] is not None
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await deliver(hass, "bridge/info", bridge_info())
+    await deliver(hass, "bridge/devices", [metadata()])
+    await deliver(hass, NAME, {"fixture_schedule": True}, retain=True)
+    attrs = hass.states.get(entity_id).attributes
+    assert attrs["observation"] is None
+    assert attrs["write_mode"] == "readonly"
+    form = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id})
+    assert form["type"] is FlowResultType.ABORT
+    assert form["reason"] == "reconfigure_not_supported"
+    for service,data in [("save_day",{"day":"monday","expected":[],"segments":[]}),
+                         ("save_scope",{"scope_id":"program","expected_scope_epoch":"a"*64,"expected":{},"desired":{}})]:
+        with pytest.raises(HomeAssistantError, match="read-only"):
+            await hass.services.async_call(DOMAIN, service, {
+                "entity_id":entity_id,"expected_device_identity":attrs["device_identity"],"request_id":"after-reload",**data},
+                blocking=True,context=Context(user_id=hass_admin_user.id))
+    mqtt_mock.async_publish.assert_not_called()
+
+@pytest.mark.asyncio
+async def test_matching_explicit_retained_is_cached_only(hass, mqtt_mock, observed_sensor):
+    _, entity_id = observed_sensor
+    await deliver(hass, "bridge/info", bridge_info())
+    await deliver(hass, NAME, {"fixture_schedule": True, "device": {"ieeeAddr": IEEE}}, retain=True)
+    attrs = hass.states.get(entity_id).attributes
+    assert attrs["observation"]["status"] == "cached"
+    assert all(value is None for value in attrs["week_schedule"].values())
+    assert attrs["write_eligible_days"] == []
+    mqtt_mock.async_publish.assert_not_called()
+
+@pytest.mark.asyncio
+async def test_mixed_writable_and_readonly_reconnect_stale_callback_fenced(
+        hass, mqtt_mock, observed_sensor, hass_admin_user, monkeypatch):
+    from types import SimpleNamespace
+    from homeassistant.components import mqtt
+    from homeassistant.components.mqtt.const import MQTT_CONNECTION_STATE
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+    entry, readonly_id = observed_sensor
+    writable_ieee = "0x00124b0012345679"
+    writable = MockConfigEntry(domain=DOMAIN,title="writable",version=2,
+        unique_id=DeviceIdentity(BASE,writable_ieee).key,data={"base_topic":BASE,"friendly_name":"writable",
+        "ieee_address":writable_ieee,"model":"TRVZB"})
+    writable.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(writable.entry_id)
+    await hass.async_block_till_done()
+    writable_id = next(x.entity_id for x in hass.states.async_all("sensor")
+                       if x.attributes.get("model")=="SONOFF TRVZB")
+    writable_row={"ieee_address":writable_ieee,"friendly_name":"writable","definition":{"model":"TRVZB"}}
+    await deliver(hass,"bridge/devices",[metadata(),writable_row])
+    await deliver(hass,"bridge/info",bridge_info())
+    await deliver(hass,NAME,{"fixture_schedule":True})
+    await deliver(hass,"writable",{"weekly_schedule_monday":"00:00/18"})
+    assert hass.states.get(writable_id).attributes["write_eligible_days"]==["monday"]
+    assert hass.states.get(readonly_id).attributes["observation"] is not None
+    captures={}
+    original=mqtt.async_subscribe
+    async def subscribe(hass_,topic,callback,*args,**kwargs):
+        captures[topic]=callback
+        return await original(hass_,topic,callback,*args,**kwargs)
+    monkeypatch.setattr(mqtt,"async_subscribe",subscribe)
+    await deliver(hass,"bridge/devices",[metadata(friendly_name="one"),writable_row])
+    old_callback=captures[f"{BASE}/one"]
+    await deliver(hass,"one",{"fixture_schedule":True})
+    await deliver(hass,"bridge/devices",[metadata(friendly_name="two"),writable_row])
+    assert hass.states.get(readonly_id).attributes["observation"] is None
+    old_callback(SimpleNamespace(payload=json.dumps({"fixture_schedule":True}),retain=False))
+    await hass.async_block_till_done()
+    assert hass.states.get(readonly_id).attributes["observation"] is None
+    await deliver(hass,"two",{"fixture_schedule":True})
+    assert hass.states.get(readonly_id).attributes["observation"] is not None
+    async_dispatcher_send(hass,MQTT_CONNECTION_STATE,False)
+    await hass.async_block_till_done()
+    assert hass.states.get(readonly_id).state=="unavailable"
+    async_dispatcher_send(hass,MQTT_CONNECTION_STATE,True)
+    await hass.async_block_till_done()
+    await deliver(hass,"two",{"fixture_schedule":True})
+    assert hass.states.get(readonly_id).attributes["observation"] is None
+    await deliver(hass,"bridge/devices",[metadata(friendly_name="two"),writable_row])
+    await deliver(hass,"two",{"fixture_schedule":True})
+    assert hass.states.get(readonly_id).attributes["observation"] is None
+    await deliver(hass,"bridge/info",bridge_info())
+    await deliver(hass,"two",{"fixture_schedule":True})
+    attrs=hass.states.get(readonly_id).attributes
+    assert attrs["observation"] is not None and attrs["write_eligible_days"]==[]
+    assert "observation" not in hass.states.get(writable_id).attributes
+    for target,service,data in [(readonly_id,"save_day",{"day":"monday","expected":[],"segments":[]}),
+        (readonly_id,"save_scope",{"scope_id":"program","expected_scope_epoch":"a"*64,"expected":{},"desired":{}}),
+        (writable_id,"save_day",{"day":"monday","expected":[],"segments":[]})]:
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(DOMAIN,service,{"entity_id":target,
+                "expected_device_identity":attrs["device_identity"],"request_id":"crafted",**data},
+                blocking=True,context=Context(user_id=hass_admin_user.id))
+    assert await hass.config_entries.async_unload(writable.entry_id)
+    mqtt_mock.async_publish.assert_not_called()
