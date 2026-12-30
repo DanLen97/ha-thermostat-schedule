@@ -674,3 +674,105 @@ async def test_offline_bridge_advertisement_can_revoke_but_not_authorize(hass, m
     with pytest.raises(HomeAssistantError):
         await save(hass, entity_id, hass_admin_user)
     mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("malformed", [
+    '{"weekly_schedule_monday":"00:00/16","weekly_schedule_monday":"00:00/18.1 07:07/21.3"}',
+    '{"weekly_schedule_monday":"00:00/18.1 07:07/21.3","device":{"battery":70,"battery":71}}',
+    '{"weekly_schedule_monday":"00:00/18.1 07:07/21.3","battery":NaN}',
+    '{"weekly_schedule_monday":"00:00/18.1 07:07/21.3","battery":1e999}',
+    '[]',
+])
+async def test_malformed_guarded_state_cannot_confirm_or_reopen_evidence(hass, mqtt_mock, bosch_sensor, hass_admin_user, malformed):
+    _, entity_id = bosch_sensor
+    week = {f"weekly_schedule_{day}": "00:00/17" for day in DAYS}
+    await report(hass, week)
+    await save(hass, entity_id, hass_admin_user)
+    async_fire_mqtt_message(hass, f"{BASE}/{NAME}", malformed)
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id).attributes
+    assert state["save_operation"]["status"] == "error"
+    assert state["week_schedule"]["monday"] == BASELINE
+    assert state["write_eligible_days"] == []
+    await report(hass, week)
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+    assert hass.states.get(entity_id).attributes["report_policy_status"] == "waiting_for_schedule_free_telemetry"
+    mqtt_mock.async_publish.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_native_day_key_cannot_supply_last_day_evidence(hass, mqtt_mock, bosch_sensor, hass_admin_user):
+    _, entity_id = bosch_sensor
+    await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS if day != "monday"})
+    async_fire_mqtt_message(hass, f"{BASE}/{NAME}",
+        '{"weekly_schedule_monday":"06:00/18","weekly_schedule_monday":"00:00/17"}')
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user)
+    mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_nested_bridge_policy_option_revokes_consent(hass, mqtt_mock, bosch_sensor, hass_admin_user):
+    entry, entity_id = bosch_sensor
+    week = {f"weekly_schedule_{day}": "00:00/17" for day in DAYS}
+    await report(hass, week)
+    content = json.dumps(verified_info()).replace('"retain": false', '"retain": true, "retain": false')
+    async_fire_mqtt_message(hass, f"{BASE}/bridge/info", content)
+    await hass.async_block_till_done()
+    assert entry.data["confirm_static_report_policy"] is False
+    assert hass.states.get(entity_id).attributes["report_policy_status"] == "owner_confirmation_required"
+    await info(hass, verified_info())
+    await report(hass, {"battery": 70})
+    await report(hass, week)
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user)
+    mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_metadata_definition_key_invalidates_guarded_identity(hass, mqtt_mock, bosch_sensor, hass_admin_user):
+    _, entity_id = bosch_sensor
+    await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS})
+    content = json.dumps([metadata()]).replace('"model": "BTH-RA"', '"model": "TS0601", "model": "BTH-RA"')
+    async_fire_mqtt_message(hass, f"{BASE}/bridge/devices", content)
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id).attributes
+    assert state["identity_status"] == "unverified"
+    assert state["write_eligible_days"] == []
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user)
+    mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_metadata_cannot_open_discovery_candidate(hass, mqtt_mock):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    task = asyncio.create_task(hass.config_entries.flow.async_configure(result["flow_id"], {
+        "base_topic": BASE, "friendly_name": NAME,
+    }))
+    await hass.async_block_till_done()
+    content = json.dumps([metadata()]).replace('"model": "BTH-RA"', '"model": "TS0601", "model": "BTH-RA"')
+    async_fire_mqtt_message(hass, f"{BASE}/bridge/devices", content)
+    result = await task
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "device_not_found"}
+    mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("topic", [f"{BASE}/{NAME}/availability", f"{BASE}/bridge/state"])
+async def test_conflicting_guarded_availability_json_cannot_keep_eligibility(hass, mqtt_mock, bosch_sensor, hass_admin_user, topic):
+    _, entity_id = bosch_sensor
+    await report(hass, {f"weekly_schedule_{day}": "00:00/17" for day in DAYS})
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == list(DAYS)
+    async_fire_mqtt_message(hass, topic, '{"state":"offline","state":"online"}')
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.state == "unavailable"
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user)
+    mqtt_mock.async_publish.assert_not_called()

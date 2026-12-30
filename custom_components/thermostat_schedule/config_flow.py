@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -14,6 +13,7 @@ from .adapters import MODELS
 from .card_loading import inherits_auto_card_loading, supports_auto_card_loading
 from .const import DOMAIN, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_MODEL, DEFAULT_BASE_TOPIC, CONF_AUTO_LOAD_CARD, CONF_STATIC_REPORT_POLICY
 from .identity import DeviceDirectory, DeviceRecord, bases_overlap, valid_topic_path
+from .provenance import strict_json_loads
 
 MANUAL = "__manual__"
 CONF_DEVICE = "device"
@@ -215,8 +215,10 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         @callback
         def on_devices(message):
             try:
-                payload = json.loads(message.payload)
-            except (TypeError, ValueError):
+                payload = strict_json_loads(message.payload)
+            except (TypeError, ValueError, RecursionError):
+                if not future.done():
+                    future.set_result([])
                 return
             if isinstance(payload, list) and not future.done():
                 future.set_result(payload)

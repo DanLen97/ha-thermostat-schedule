@@ -17,7 +17,7 @@ from .adapters import MODELS
 from .identity import DeviceDirectory, DeviceIdentity, DeviceRecord
 from .const import DOMAIN, DEFAULT_MODEL, CONF_MODEL, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_STATIC_REPORT_POLICY
 from .schedule import DAYS, ScheduleState
-from .provenance import DirectReportPolicy
+from .provenance import DirectReportPolicy, strict_json_loads
 from .scope import ProgramScope, SCOPE_ID, SCOPE_GROUPS
 
 SAVE_TIMEOUT = 30
@@ -338,14 +338,15 @@ class ThermostatScheduleSensor(SensorEntity):
     @callback
     def _on_state(self, message):
         try:
-            payload = json.loads(message.payload)
-        except (ValueError, TypeError):
+            payload = (strict_json_loads(message.payload) if self._report_policy is not None
+                       else json.loads(message.payload))
+        except (ValueError, TypeError, RecursionError):
             payload = None
         if not isinstance(payload, dict):
-            if self._scope is not None:
+            if self._report_policy is not None:
                 self._report_policy.reset()
-                self._scope.invalidate()
-                self._finish_save("error", error="Invalid program report")
+                self._invalidate_write_baselines()
+                self._finish_save("error", error="Invalid or ambiguous MQTT state report")
                 self.async_write_ha_state()
             return
         if self._scope is not None:
@@ -400,18 +401,24 @@ class ThermostatScheduleSensor(SensorEntity):
                     self._finish_save("confirmed", evidence="mqtt_report")
         self.async_write_ha_state()
 
-    @staticmethod
-    def _parse_availability(message):
+    def _parse_availability(self, message):
         payload = message.payload
+        if payload in ("online", "offline"):
+            return payload
         try:
-            decoded = json.loads(payload)
+            decoded = (strict_json_loads(payload) if self._report_policy is not None
+                       else json.loads(payload))
             if isinstance(decoded, dict):
                 payload = decoded.get("state")
             elif isinstance(decoded, str):
                 payload = decoded
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             pass
-        return payload if payload in ("online", "offline") else None
+        if payload in ("online", "offline"):
+            return payload
+        # A malformed guarded availability report cannot establish that the
+        # device or bridge remains online. Fail closed; require new proof.
+        return "offline" if self._report_policy is not None else None
 
     @callback
     def _on_availability(self, message):
@@ -543,8 +550,9 @@ class ThermostatScheduleSensor(SensorEntity):
         if self._removed:
             return
         try:
-            payload = json.loads(message.payload)
-        except (TypeError, ValueError):
+            payload = (strict_json_loads(message.payload) if self._report_policy is not None
+                       else json.loads(message.payload))
+        except (TypeError, ValueError, RecursionError):
             payload = None
         directory = DeviceDirectory(self._identity.base_topic, payload, MODELS)
         record = directory.resolve_ieee(self._identity.ieee_address)
@@ -562,8 +570,8 @@ class ThermostatScheduleSensor(SensorEntity):
         if self._removed or self._report_policy is None or not self._mqtt_connected:
             return
         try:
-            payload = json.loads(message.payload)
-        except (ValueError, TypeError):
+            payload = strict_json_loads(message.payload)
+        except (ValueError, TypeError, RecursionError):
             payload = None
         opted_in = self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True
         changed = self._report_policy.observe_config(
