@@ -151,7 +151,7 @@ Bosch and BRT support are conditional development-branch implementations for Zig
 - **Bosch:** exact raw models `RBSH-TRV0-ZB-EU` / `RBSH-TRV1-ZB-EU` and explicit midnight starts every day.
 - **BRT:** exact raw `TS0601` with `_TZE200_b6wax7g0`, `_TZE200_6y7kyjga` or `_TZE200_qsoecqlk` (Sibling alias only the last fingerprint). Four strictly ordered starts beginning at midnight per Mon-Fri, Sat and Sun group (1-minute time steps, integer 5-34 °C throughout); fractional, missing or off-grid baseline blocks writing. Save reviews and writes the complete program once, never an individual day; no Copy day/group, padding or mode changes.
 
-Independent physical storage, restoration and operation without Home Assistant are still unverified even for the first two models. The thermostat executes its own native schedule; the integration never changes the operating mode or current setpoint. Other models are not supported yet; see the [complete pinned research matrix](docs/research/zigbee2mqtt-support-matrix.md).
+Independent physical storage, restoration and operation without Home Assistant are still unverified even for the first two models. The thermostat executes its own native schedule; the integration never changes the operating mode or current setpoint. Other models are not supported yet; see the [complete pinned research matrix](docs/research/zigbee2mqtt-support-matrix.md). Want to help add another model? See the [thermostat evidence guide](CONTRIBUTING.md).
 
 ## Help and documentation
 

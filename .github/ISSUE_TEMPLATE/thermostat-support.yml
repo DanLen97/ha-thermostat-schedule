@@ -1,0 +1,77 @@
+name: Thermostat support request
+description: Share read-only evidence for a new Zigbee2MQTT thermostat or fingerprint.
+title: "[Thermostat support]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping! Check the [supported devices](https://github.com/DanLen97/ha-thermostat-schedule#supported-devices) and [existing issues](https://github.com/DanLen97/ha-thermostat-schedule/issues) first. Add new evidence to an existing model issue if one exists.
+
+        This is a public, **read-only evidence** request, not a promise of support or a request to test writes. Do not send MQTT commands, change heating schedules/modes/banks/settings, reset or upgrade your device to collect evidence. Only share redacted details you already have.
+  - type: input
+    id: marketed-model
+    attributes:
+      label: Brand and marketed model
+      placeholder: "e.g. Manufacturer TRV-ABC"
+    validations:
+      required: true
+  - type: textarea
+    id: native-identity
+    attributes:
+      label: Exact Zigbee2MQTT identity
+      description: Definition model, raw model ID and manufacturer fingerprint. The model-wide manufacturer name/fingerprint is useful; do not include device-specific IEEE or network addresses.
+      placeholder: |
+        definition.model:
+        model_id:
+        manufacturer:
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions and converter
+      description: Device firmware, Zigbee2MQTT, optional converter and zigbee-herdsman versions and whether an external converter is in use. If a value isn't visible, write unknown; do not update anything.
+      placeholder: |
+        Device firmware:
+        Zigbee2MQTT:
+        Converter:
+        zigbee-herdsman:
+        External converter:
+    validations:
+      required: true
+  - type: textarea
+    id: public-docs
+    attributes:
+      label: Public documentation
+      description: Links to the Zigbee2MQTT device page, official manufacturer manual or converter sources if known.
+  - type: textarea
+    id: redacted-report
+    attributes:
+      label: Schedule-related Exposes and existing reports
+      description: Relevant redacted/synthetic excerpt only, with property names, access, structure, grouping, slot counts, units and boundaries preserved. Label edited/synthetic examples. Never include full configuration/state dumps, home/device names, actual schedule/private values, identifiers, MQTT topics, broker details or credentials.
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Already-known behavior or limitations
+      description: Separate your firsthand observations, public documentation, and assumptions. Are schedule reports direct or possibly cached? Are there grouped/banked days, start/end boundaries, midnight carry, missing values or mismatches? Don't perform new device changes to answer.
+  - type: dropdown
+    id: source
+    attributes:
+      label: Evidence source
+      description: Choose the strongest evidence provided; explain mixed sources above. Existing reports alone do not prove physical schedule storage.
+      options:
+        - Physical device already observed (read-only evidence)
+        - Public documentation / converter source
+        - Synthetic fixtures / mocked tests
+        - Unknown / request without evidence yet
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Public evidence and safety
+      options:
+        - label: I checked existing issues and removed all personal information, device addresses, credentials and actual household schedule values from my report.
+          required: true
+        - label: I understand that this is a read-only evidence request, not permission to change my device or a guarantee of support.
+          required: true
