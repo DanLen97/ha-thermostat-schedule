@@ -36,10 +36,14 @@ class ThermostatScheduleSensor(SensorEntity):
         data = entry.data
         self._identity = DeviceIdentity(data[CONF_BASE_TOPIC], data[CONF_IEEE_ADDRESS])
         self._model_id = data.get(CONF_MODEL, DEFAULT_MODEL)
+        definition = MODELS[self._model_id]
+        self._profile = definition
         # Bind every draft to its actual configuration, not its reusable HA name.
         identity_tuple = ("v1", entry.entry_id, self._identity.key, self._model_id)
+        if definition.profile_id is not None:
+            identity_tuple = ("v2", entry.entry_id, self._identity.key, self._model_id,
+                              definition.profile_id, definition.contract_revision)
         self._device_identity = hashlib.sha256(json.dumps(identity_tuple).encode()).hexdigest()
-        definition = MODELS[self._model_id]
         name = data[CONF_FRIENDLY_NAME]
         self._friendly_name = name
         self._command_topic = self._identity.command_topic
@@ -96,9 +100,27 @@ class ThermostatScheduleSensor(SensorEntity):
             "schedule_freshness": dict(self._schedule.freshness),
             "save_operation": self._save_operation,
             "identity_status": self._identity_status,
-            "write_eligible_days": [day for day in DAYS if day in self._write_eligible_days]
-                if self.available and self._identity_verified and self._binding_complete else [],
+            "write_eligible_days": [day for day in DAYS if day in self._effective_write_eligible_days()],
         }
+
+    def _effective_write_eligible_days(self):
+        """Raw explicit reports may be insufficient for model-specific scope safety."""
+        if not (self.available and self._identity_verified and self._binding_complete
+                and self._desired_record is not None and self._matches_profile(self._desired_record)):
+            return set()
+        if self._profile.requires_midnight_week and any(
+                day not in self._write_eligible_days
+                or not self._schedule.week[day]
+                or self._schedule.week[day][0]["start_minute"] != 0
+                for day in DAYS):
+            return set()
+        return self._write_eligible_days
+
+    def _matches_profile(self, record):
+        return (record.model_id == self._model_id
+                and record.profile_id == self._profile.profile_id
+                and record.contract_revision == self._profile.contract_revision
+                and self._profile.matches_config(self._entry.data))
 
     @callback
     def _finish_save(self, status, *, error=None, evidence=None):
@@ -151,7 +173,10 @@ class ThermostatScheduleSensor(SensorEntity):
         current = self._schedule.week[day]
         if current is None:
             raise ServiceValidationError("The reported day schedule is unknown")
-        if day not in self._write_eligible_days:
+        eligible_days = self._effective_write_eligible_days()
+        if day not in eligible_days:
+            if self._profile.requires_midnight_week:
+                raise ServiceValidationError("All seven days require fresh schedules beginning at midnight before saving")
             raise ServiceValidationError("Wait for a new report of this day's schedule before saving")
         if current != baseline:
             raise ServiceValidationError("The reported day changed since editing; review the conflict")
@@ -169,7 +194,7 @@ class ThermostatScheduleSensor(SensorEntity):
                 source_baseline = adapter.normalize_plan(source["expected"], editor_grid=False)
             except ValueError as exc:
                 raise ServiceValidationError(str(exc)) from exc
-            if (source_day not in self._write_eligible_days
+            if (source_day not in eligible_days
                     or self._schedule.week[source_day] != source_baseline):
                 raise ServiceValidationError("Copied schedule source changed or is not fresh; review the target draft")
 
@@ -228,6 +253,9 @@ class ThermostatScheduleSensor(SensorEntity):
                     and not message.retain):
                 self._write_eligible_days.add(day)
         self._schedule.apply_report(payload, retained=message.retain)
+        if (self._pending_plan is not None and self._profile.requires_midnight_week
+                and not self._effective_write_eligible_days()):
+            self._finish_save("error", error="Midnight-aligned weekly schedule prerequisite was lost")
         if self._pending_plan is not None and not message.retain and self.available and self._identity_verified:
             day = self._save_operation["day"]
             # Only an explicit matching field from a later non-retained report
@@ -377,7 +405,7 @@ class ThermostatScheduleSensor(SensorEntity):
             payload = None
         directory = DeviceDirectory(self._identity.base_topic, payload, MODELS)
         record = directory.resolve_ieee(self._identity.ieee_address)
-        if record is None or record.model_id != self._model_id:
+        if record is None or not self._matches_profile(record):
             self._latest_record = None
             self._request_binding(None, error="Thermostat MQTT identity is missing, ambiguous or changed",
                                   clear_schedule=True)

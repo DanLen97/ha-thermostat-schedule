@@ -100,7 +100,9 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 old_record = self._directory.resolve_ieee(selection)
                 self._directory = await self._discover(self._base)
                 record = self._directory.resolve_ieee(selection)
-                if record and old_record and record.model_id == old_record.model_id:
+                if (record and old_record and record.model_id == old_record.model_id
+                        and record.profile_id == old_record.profile_id
+                        and record.contract_revision == old_record.contract_revision):
                     return await self._create_device(record)
                 errors["base"] = "device_not_found"
         options = {
@@ -163,7 +165,9 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             title=f"{record.friendly_name} schedule",
             data={CONF_BASE_TOPIC: identity.base_topic, CONF_FRIENDLY_NAME: record.friendly_name,
                   CONF_IEEE_ADDRESS: identity.ieee_address, CONF_MODEL: record.model_id,
-                  CONF_AUTO_LOAD_CARD: auto_load},
+                  CONF_AUTO_LOAD_CARD: auto_load,
+                  **({"profile_id": record.profile_id, "contract_revision": record.contract_revision}
+                     if record.profile_id else {})},
         )
 
     async def _discover(self, base: str) -> DeviceDirectory:

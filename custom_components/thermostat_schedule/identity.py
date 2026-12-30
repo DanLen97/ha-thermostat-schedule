@@ -10,6 +10,8 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 import re
 
+from .adapters import ModelDefinition
+
 
 def normalize_ieee(value: object) -> str | None:
     """Canonicalize the 64-bit address, never infer or truncate an identity."""
@@ -73,6 +75,9 @@ class DeviceRecord:
     identity: DeviceIdentity
     friendly_name: str
     model_id: str | None
+    profile_id: str | None = None
+    contract_revision: int | None = None
+    supported: bool = False
 
     @property
     def state_topic(self) -> str:
@@ -88,6 +93,9 @@ class _Row:
     ieee: str | None
     name: str | None
     model: str | None
+    profile_id: str | None
+    contract_revision: int | None
+    supported: bool
 
 
 class DeviceDirectory:
@@ -98,7 +106,7 @@ class DeviceDirectory:
     claimant happens to be supported.
     """
 
-    def __init__(self, base_topic: str, payload: object, supported_models: Collection[str]):
+    def __init__(self, base_topic: str, payload: object, supported_models: Collection[str] | Mapping[str, ModelDefinition]):
         if not valid_topic_path(base_topic):
             raise ValueError("Invalid Zigbee2MQTT base topic")
         self.base_topic = base_topic
@@ -114,7 +122,14 @@ class DeviceDirectory:
                 definition = item.get("definition")
                 raw_model = definition.get("model") if isinstance(definition, Mapping) else None
                 model = raw_model if isinstance(raw_model, str) and raw_model else None
-                rows.append(_Row(ieee, name, model))
+                profile_id = revision = None
+                supported = model in self._supported_models
+                if supported and isinstance(supported_models, Mapping):
+                    profile = supported_models[model]
+                    supported = profile.matches_metadata(item)
+                    if supported:
+                        profile_id, revision = profile.profile_id, profile.contract_revision
+                rows.append(_Row(ieee, name, model, profile_id, revision, supported))
 
         # A friendly name resembling another IEEE address can conflict with
         # address-based command routing. Names also claim their data/control
@@ -143,7 +158,8 @@ class DeviceDirectory:
                     or row.name == "bridge" or row.name.startswith("bridge/")
                     or any(len(claims[key]) != 1 for key in row_claims[index])):
                 continue
-            records.append(DeviceRecord(DeviceIdentity(base_topic, row.ieee), row.name, row.model))
+            records.append(DeviceRecord(DeviceIdentity(base_topic, row.ieee), row.name, row.model,
+                                        row.profile_id, row.contract_revision, row.supported))
         self._by_ieee = {record.identity.ieee_address: record for record in records}
         self._by_name = {record.friendly_name: record for record in records}
 
@@ -152,14 +168,14 @@ class DeviceDirectory:
         """Supported discoverable devices, stable ordering for selection."""
         return tuple(sorted(
             (record for record in self._by_ieee.values()
-             if record.model_id in self._supported_models),
+             if record.supported),
             key=lambda record: (record.friendly_name.casefold(), record.friendly_name,
                                 record.identity.ieee_address),
         ))
 
     def _supported_record(self, record: DeviceRecord | None,
                           require_supported: bool) -> DeviceRecord | None:
-        if record is None or (require_supported and record.model_id not in self._supported_models):
+        if record is None or (require_supported and not record.supported):
             return None
         return record
 
