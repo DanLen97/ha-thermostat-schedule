@@ -632,3 +632,45 @@ async def test_uncertain_save_discards_entire_week_evidence(hass, mqtt_mock, bos
     await report(hass, {key: value for key, value in week.items() if key != "weekly_schedule_monday"})
     assert hass.states.get(entity_id).attributes["write_eligible_days"] == list(DAYS)
     mqtt_mock.async_publish.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("incompatible_offline", [False, True])
+async def test_offline_bridge_advertisement_can_revoke_but_not_authorize(hass, mqtt_mock, bosch_sensor, hass_admin_user, incompatible_offline):
+    entry, entity_id = bosch_sensor
+    week = {f"weekly_schedule_{day}": "00:00/17" for day in DAYS}
+    await report(hass, week)
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == list(DAYS)
+    async_fire_mqtt_message(hass, f"{BASE}/bridge/state", "offline")
+    await hass.async_block_till_done()
+    advertised = verified_info()
+    if incompatible_offline:
+        advertised["config"]["devices"][IEEE]["retain"] = True
+    await info(hass, advertised)
+    assert entry.data["confirm_static_report_policy"] is not incompatible_offline
+    async_fire_mqtt_message(hass, f"{BASE}/bridge/state", "online")
+    async_fire_mqtt_message(hass, f"{BASE}/bridge/devices", json.dumps([metadata()]))
+    await hass.async_block_till_done()
+    await report(hass, {"battery": 70})
+    await report(hass, week)
+    assert hass.states.get(entity_id).attributes["write_eligible_days"] == []
+    await info(hass, verified_info())
+    await report(hass, {"battery": 70})
+    await report(hass, week)
+    state = hass.states.get(entity_id).attributes
+    if not incompatible_offline:
+        assert state["write_eligible_days"] == list(DAYS)
+        return
+    assert state["report_policy_status"] == "owner_confirmation_required"
+    assert state["write_eligible_days"] == []
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    async_fire_mqtt_message(hass, f"{BASE}/bridge/devices", json.dumps([metadata()]))
+    await hass.async_block_till_done()
+    await info(hass, verified_info())
+    await report(hass, {"battery": 70})
+    await report(hass, week)
+    assert hass.states.get(entity_id).attributes["report_policy_status"] == "owner_confirmation_required"
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user)
+    mqtt_mock.async_publish.assert_not_called()
