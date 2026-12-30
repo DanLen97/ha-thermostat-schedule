@@ -1,0 +1,702 @@
+{
+  "source": "zigbee-herdsman-converters",
+  "version": "26.139.0",
+  "models": {
+    "TRV-ZBT": {
+      "definition_model": "TRV-ZBT",
+      "raw_models": [
+        "TRV-ZBT"
+      ],
+      "select": {
+        "calls": [
+          {
+            "cluster": "customSonoffTrvzbt",
+            "command": "scheduleGroup",
+            "data": [
+              1,
+              0,
+              1
+            ],
+            "options": {
+              "disableDefaultResponse": true
+            }
+          }
+        ],
+        "returned_state": {
+          "schedule_group_to_edit": "2"
+        }
+      },
+      "save_orders": {
+        "selector_first": {
+          "calls": [
+            {
+              "cluster": "customSonoffTrvzbt",
+              "command": "scheduleGroup",
+              "data": [
+                1,
+                1,
+                1,
+                3,
+                2,
+                1,
+                0,
+                0,
+                8,
+                7,
+                111,
+                1,
+                102,
+                8,
+                40,
+                5,
+                164,
+                6
+              ],
+              "options": {
+                "disableDefaultResponse": true
+              }
+            }
+          ],
+          "returned_state": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        },
+        "day_first": {
+          "calls": [
+            {
+              "cluster": "customSonoffTrvzbt",
+              "command": "scheduleGroup",
+              "data": [
+                1,
+                1,
+                1,
+                3,
+                2,
+                1,
+                0,
+                0,
+                8,
+                7,
+                111,
+                1,
+                102,
+                8,
+                40,
+                5,
+                164,
+                6
+              ],
+              "options": {
+                "disableDefaultResponse": true
+              }
+            }
+          ],
+          "returned_state": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        }
+      },
+      "reports": {
+        "monday": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            2,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        },
+        "monday_thursday": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            18,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17",
+            "weekly_schedule_thursday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        },
+        "different_bank": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            2,
+            3,
+            2,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": null
+        },
+        "away_only": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            128,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2"
+          }
+        },
+        "monday_and_away": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            130,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        },
+        "filtered_invalid_slot": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            2,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            144,
+            1,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 22:00/17"
+          }
+        },
+        "invalid_duplicate_minutes": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            2,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            2,
+            8,
+            111,
+            1,
+            102,
+            8
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/20.5 06:07/21.5"
+          }
+        },
+        "missing_heat_mode": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            2,
+            0,
+            0,
+            0,
+            111,
+            1,
+            40,
+            5
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": ""
+          }
+        },
+        "matching_write_status": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mqtt_report": {
+            "weekly_schedule_status": "success"
+          }
+        },
+        "nonselected_write_status": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            1,
+            2,
+            0
+          ],
+          "mqtt_report": null
+        }
+      }
+    },
+    "TRV-ZBL": {
+      "definition_model": "TRV-ZBL",
+      "raw_models": [
+        "TRV-ZBL"
+      ],
+      "select": {
+        "calls": [
+          {
+            "cluster": "customSonoffTrvzbt",
+            "command": "scheduleGroup",
+            "data": [
+              1,
+              0,
+              1
+            ],
+            "options": {
+              "disableDefaultResponse": true
+            }
+          }
+        ],
+        "returned_state": {
+          "schedule_group_to_edit": "2"
+        }
+      },
+      "save_orders": {
+        "selector_first": {
+          "calls": [
+            {
+              "cluster": "customSonoffTrvzbt",
+              "command": "scheduleGroup",
+              "data": [
+                1,
+                1,
+                1,
+                3,
+                2,
+                1,
+                0,
+                0,
+                8,
+                7,
+                111,
+                1,
+                102,
+                8,
+                40,
+                5,
+                164,
+                6
+              ],
+              "options": {
+                "disableDefaultResponse": true
+              }
+            }
+          ],
+          "returned_state": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        },
+        "day_first": {
+          "calls": [
+            {
+              "cluster": "customSonoffTrvzbt",
+              "command": "scheduleGroup",
+              "data": [
+                1,
+                1,
+                1,
+                3,
+                2,
+                1,
+                0,
+                0,
+                8,
+                7,
+                111,
+                1,
+                102,
+                8,
+                40,
+                5,
+                164,
+                6
+              ],
+              "options": {
+                "disableDefaultResponse": true
+              }
+            }
+          ],
+          "returned_state": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        }
+      },
+      "reports": {
+        "monday": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            2,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        },
+        "monday_thursday": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            18,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17",
+            "weekly_schedule_thursday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        },
+        "different_bank": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            2,
+            3,
+            2,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": null
+        },
+        "away_only": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            128,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2"
+          }
+        },
+        "monday_and_away": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            130,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            102,
+            8,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/21.5 22:00/17"
+          }
+        },
+        "filtered_invalid_slot": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            2,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            144,
+            1,
+            40,
+            5,
+            164,
+            6
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 22:00/17"
+          }
+        },
+        "invalid_duplicate_minutes": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            2,
+            1,
+            0,
+            0,
+            8,
+            7,
+            111,
+            1,
+            2,
+            8,
+            111,
+            1,
+            102,
+            8
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": "00:00/18 06:07/20.5 06:07/21.5"
+          }
+        },
+        "missing_heat_mode": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            0,
+            1,
+            3,
+            2,
+            0,
+            0,
+            0,
+            111,
+            1,
+            40,
+            5
+          ],
+          "mqtt_report": {
+            "schedule_group_to_edit": "2",
+            "weekly_schedule_monday": ""
+          }
+        },
+        "matching_write_status": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mqtt_report": {
+            "weekly_schedule_status": "success"
+          }
+        },
+        "nonselected_write_status": {
+          "raw": [
+            1,
+            90,
+            19,
+            1,
+            1,
+            2,
+            0
+          ],
+          "mqtt_report": null
+        }
+      }
+    }
+  }
+}
