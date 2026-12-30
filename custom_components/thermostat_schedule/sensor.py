@@ -15,8 +15,9 @@ from homeassistant.helpers.event import async_call_later
 
 from .adapters import MODELS
 from .identity import DeviceDirectory, DeviceIdentity, DeviceRecord
-from .const import DOMAIN, DEFAULT_MODEL, CONF_MODEL, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS
+from .const import DOMAIN, DEFAULT_MODEL, CONF_MODEL, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_STATIC_REPORT_POLICY
 from .schedule import DAYS, ScheduleState
+from .provenance import DirectReportPolicy, strict_json_loads
 
 SAVE_TIMEOUT = 30
 _LOGGER = logging.getLogger(__name__)
@@ -36,10 +37,16 @@ class ThermostatScheduleSensor(SensorEntity):
         data = entry.data
         self._identity = DeviceIdentity(data[CONF_BASE_TOPIC], data[CONF_IEEE_ADDRESS])
         self._model_id = data.get(CONF_MODEL, DEFAULT_MODEL)
+        definition = MODELS[self._model_id]
+        self._profile = definition
+        self._report_policy = (DirectReportPolicy(definition.direct_report_keys)
+                               if definition.direct_report_keys else None)
         # Bind every draft to its actual configuration, not its reusable HA name.
         identity_tuple = ("v1", entry.entry_id, self._identity.key, self._model_id)
+        if definition.profile_id is not None:
+            identity_tuple = ("v2", entry.entry_id, self._identity.key, self._model_id,
+                              definition.profile_id, definition.contract_revision)
         self._device_identity = hashlib.sha256(json.dumps(identity_tuple).encode()).hexdigest()
-        definition = MODELS[self._model_id]
         name = data[CONF_FRIENDLY_NAME]
         self._friendly_name = name
         self._command_topic = self._identity.command_topic
@@ -60,6 +67,7 @@ class ThermostatScheduleSensor(SensorEntity):
         self._matching_report = False
         self._save_operation = None
         self._pending_plan = None
+        self._save_attempt: object | None = None
         self._cancel_timeout = None
         self._bridge_topic = f"{data[CONF_BASE_TOPIC]}/bridge/state"
         self._schedule = ScheduleState(definition.adapter())
@@ -96,19 +104,59 @@ class ThermostatScheduleSensor(SensorEntity):
             "schedule_freshness": dict(self._schedule.freshness),
             "save_operation": self._save_operation,
             "identity_status": self._identity_status,
-            "write_eligible_days": [day for day in DAYS if day in self._write_eligible_days]
-                if self.available and self._identity_verified and self._binding_complete else [],
+            "write_eligible_days": [day for day in DAYS if day in self._effective_write_eligible_days()],
+            **({"report_policy_status": self._report_policy_status()}
+               if self._report_policy is not None else {}),
         }
+
+    def _report_policy_status(self):
+        if self._entry.data.get(CONF_STATIC_REPORT_POLICY) is not True:
+            return "owner_confirmation_required"
+        if not self._report_policy.verified:
+            return "waiting_for_verified_bridge_policy"
+        if not self._report_policy.cleared:
+            return "waiting_for_schedule_free_telemetry"
+        if not self._effective_write_eligible_days():
+            return "waiting_for_fresh_midnight_week"
+        return "ready"
+
+    def _effective_write_eligible_days(self):
+        """Raw explicit reports may be insufficient for model-specific scope safety."""
+        if not (self.available and self._identity_verified and self._binding_complete
+                and self._desired_record is not None and self._matches_profile(self._desired_record)):
+            return set()
+        if self._report_policy is not None and (
+                self._entry.data.get(CONF_STATIC_REPORT_POLICY) is not True or not self._report_policy.ready):
+            return set()
+        if self._profile.requires_midnight_week and any(
+                day not in self._write_eligible_days
+                or not self._schedule.week[day]
+                or self._schedule.week[day][0]["start_minute"] != 0
+                for day in DAYS):
+            return set()
+        return self._write_eligible_days
+
+    def _matches_profile(self, record):
+        return (record.model_id == self._model_id
+                and record.profile_id == self._profile.profile_id
+                and record.contract_revision == self._profile.contract_revision
+                and self._profile.matches_config(self._entry.data))
 
     @callback
     def _finish_save(self, status, *, error=None, evidence=None):
         """End the current operation without inventing state."""
         if not self._pending_plan:
             return
+        if status == "error" and self._report_policy is not None:
+            # Guarded profiles depend on the complete native write scope.
+            # An uncertain save or gate loss requires new evidence for every
+            # dependent report, not repeated use of the other old baselines.
+            self._invalidate_write_baselines()
         if self._cancel_timeout:
             self._cancel_timeout()
             self._cancel_timeout = None
         self._pending_plan = None
+        self._save_attempt = None
         self._publish_succeeded = False
         self._matching_report = False
         self._save_operation = {
@@ -151,7 +199,10 @@ class ThermostatScheduleSensor(SensorEntity):
         current = self._schedule.week[day]
         if current is None:
             raise ServiceValidationError("The reported day schedule is unknown")
-        if day not in self._write_eligible_days:
+        eligible_days = self._effective_write_eligible_days()
+        if day not in eligible_days:
+            if self._profile.requires_midnight_week:
+                raise ServiceValidationError("All seven days require fresh schedules beginning at midnight before saving")
             raise ServiceValidationError("Wait for a new report of this day's schedule before saving")
         if current != baseline:
             raise ServiceValidationError("The reported day changed since editing; review the conflict")
@@ -169,11 +220,13 @@ class ThermostatScheduleSensor(SensorEntity):
                 source_baseline = adapter.normalize_plan(source["expected"], editor_grid=False)
             except ValueError as exc:
                 raise ServiceValidationError(str(exc)) from exc
-            if (source_day not in self._write_eligible_days
+            if (source_day not in eligible_days
                     or self._schedule.week[source_day] != source_baseline):
                 raise ServiceValidationError("Copied schedule source changed or is not fresh; review the target draft")
 
         self._pending_plan = target
+        attempt = object()
+        self._save_attempt = attempt
         self._publish_succeeded = False
         self._matching_report = False
         self._save_operation = {"request_id": request_id, "day": day, "status": "pending"}
@@ -181,8 +234,11 @@ class ThermostatScheduleSensor(SensorEntity):
 
         @callback
         def on_timeout(_now):
-            self._cancel_timeout = None
-            self._finish_save("error", error="Timed out waiting for a matching MQTT report")
+            if self._save_attempt is attempt:
+                self._cancel_timeout = None
+                if self._report_policy is not None:
+                    self._report_policy.reset()
+                self._finish_save("error", error="Timed out waiting for a matching MQTT report")
 
         self._cancel_timeout = async_call_later(self.hass, SAVE_TIMEOUT, on_timeout)
         try:
@@ -190,14 +246,16 @@ class ThermostatScheduleSensor(SensorEntity):
                 await mqtt.async_publish(self.hass, self._command_topic, json.dumps(payload),
                                          qos=0, retain=False)
         except (Exception, asyncio.CancelledError) as exc:
-            if self._save_operation["request_id"] == request_id:
+            if self._save_attempt is attempt:
+                if self._report_policy is not None:
+                    self._report_policy.reset()
                 self._finish_save("error", error="MQTT publish failed")
             if isinstance(exc, asyncio.CancelledError):
                 raise
             raise HomeAssistantError("MQTT schedule publish failed") from exc
         # A report can arrive before async_publish resolves. Accept it only
         # after transport success, and only while this same operation is pending.
-        if self._pending_plan is not None and self._save_operation["request_id"] == request_id:
+        if self._save_attempt is attempt:
             self._publish_succeeded = True
             if (self._matching_report and self._schedule.week[day] == self._pending_plan
                     and self.available and self._identity_verified):
@@ -209,26 +267,48 @@ class ThermostatScheduleSensor(SensorEntity):
             self._cancel_timeout()
             self._cancel_timeout = None
         self._pending_plan = None
+        self._save_attempt = None
 
     @callback
     def _on_state(self, message):
         try:
-            payload = json.loads(message.payload)
-        except (ValueError, TypeError):
-            return
+            payload = (strict_json_loads(message.payload) if self._report_policy is not None
+                       else json.loads(message.payload))
+        except (ValueError, TypeError, RecursionError):
+            payload = None
         if not isinstance(payload, dict):
+            if self._report_policy is not None:
+                self._report_policy.reset()
+                self._invalidate_write_baselines()
+                self._finish_save("error", error="Invalid or ambiguous MQTT state report")
+                self.async_write_ha_state()
             return
         updates = self._schedule.adapter.decode_report(payload)
+        eligible_before = bool(self._effective_write_eligible_days())
+        direct = not message.retain
+        policy_was_ready = self._report_policy.ready if self._report_policy is not None else False
+        if self._report_policy is not None:
+            direct = self._report_policy.observe_message(payload, message.retain,
+                self.available and self._identity_verified and self._binding_complete
+                and self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True)
         if not updates:
+            if self._report_policy is not None and policy_was_ready != self._report_policy.ready:
+                self.async_write_ha_state()
             return
         for day, plan in updates.items():
             if plan is None or (message.retain and plan != self._schedule.week[day]):
                 self._write_eligible_days.discard(day)
             if (plan is not None and self.available and self._identity_verified
-                    and not message.retain):
+                    and direct):
                 self._write_eligible_days.add(day)
-        self._schedule.apply_report(payload, retained=message.retain)
-        if self._pending_plan is not None and not message.retain and self.available and self._identity_verified:
+        self._schedule.apply_report(payload, retained=not direct)
+        if (self._profile.requires_midnight_week and not self._effective_write_eligible_days()
+                and (eligible_before or self._pending_plan is not None)):
+            self._invalidate_write_baselines()
+            self._finish_save("error", error="Midnight-aligned weekly schedule prerequisite was lost")
+        if self._report_policy is not None and not self._report_policy.ready:
+            self._invalidate_write_baselines()
+        if self._pending_plan is not None and direct and self.available and self._identity_verified:
             day = self._save_operation["day"]
             # Only an explicit matching field from a later non-retained report
             # counts. The converter may optimistically echo; not physical proof.
@@ -238,24 +318,32 @@ class ThermostatScheduleSensor(SensorEntity):
                     self._finish_save("confirmed", evidence="mqtt_report")
         self.async_write_ha_state()
 
-    @staticmethod
-    def _parse_availability(message):
+    def _parse_availability(self, message):
         payload = message.payload
+        if payload in ("online", "offline"):
+            return payload
         try:
-            decoded = json.loads(payload)
+            decoded = (strict_json_loads(payload) if self._report_policy is not None
+                       else json.loads(payload))
             if isinstance(decoded, dict):
                 payload = decoded.get("state")
             elif isinstance(decoded, str):
                 payload = decoded
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             pass
-        return payload if payload in ("online", "offline") else None
+        if payload in ("online", "offline"):
+            return payload
+        # A malformed guarded availability report cannot establish that the
+        # device or bridge remains online. Fail closed; require new proof.
+        return "offline" if self._report_policy is not None else None
 
     @callback
     def _on_availability(self, message):
         if (state := self._parse_availability(message)) is not None:
             self._device_available = state == "online"
             if not self._device_available:
+                if self._report_policy is not None:
+                    self._report_policy.reset()
                 self._invalidate_write_baselines()
                 self._finish_save("error", error="Thermostat became unavailable")
             self.async_write_ha_state()
@@ -269,6 +357,8 @@ class ThermostatScheduleSensor(SensorEntity):
         if renamed:
             error = "Thermostat MQTT topic changed; wait for its current schedule"
         if error:
+            if self._report_policy is not None:
+                self._report_policy.reset(forget_config=record is None)
             self._invalidate_write_baselines()
             if clear_schedule:
                 self._schedule = ScheduleState(self._schedule.adapter)
@@ -283,6 +373,8 @@ class ThermostatScheduleSensor(SensorEntity):
             return
 
         self._generation += 1
+        if self._report_policy is not None:
+            self._report_policy.reset()
         self._desired_record = record
         self._binding_complete = False
         self._identity_verified = record is not None
@@ -372,12 +464,13 @@ class ThermostatScheduleSensor(SensorEntity):
         if self._removed:
             return
         try:
-            payload = json.loads(message.payload)
-        except (TypeError, ValueError):
+            payload = (strict_json_loads(message.payload) if self._report_policy is not None
+                       else json.loads(message.payload))
+        except (TypeError, ValueError, RecursionError):
             payload = None
         directory = DeviceDirectory(self._identity.base_topic, payload, MODELS)
         record = directory.resolve_ieee(self._identity.ieee_address)
-        if record is None or record.model_id != self._model_id:
+        if record is None or not self._matches_profile(record):
             self._latest_record = None
             self._request_binding(None, error="Thermostat MQTT identity is missing, ambiguous or changed",
                                   clear_schedule=True)
@@ -387,11 +480,44 @@ class ThermostatScheduleSensor(SensorEntity):
             self._request_binding(record)
 
     @callback
+    def _on_bridge_info(self, message):
+        if self._removed or self._report_policy is None or not self._mqtt_connected:
+            return
+        try:
+            payload = strict_json_loads(message.payload)
+        except (ValueError, TypeError, RecursionError):
+            payload = None
+        opted_in = self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True
+        changed = self._report_policy.observe_config(
+            payload if opted_in else None,
+            self._identity.base_topic, self._identity.ieee_address)
+        compatible = self._report_policy.verified
+        if not self._bridge_available:
+            # Offline advertisements can contradict static consent, but
+            # never establish positive provenance in the next online epoch.
+            self._report_policy.reset(forget_config=True)
+        if changed or not compatible:
+            self._invalidate_write_baselines()
+            self._finish_save("error", error="Zigbee2MQTT report provenance policy changed or is unverified")
+            if opted_in and not compatible:
+                # The owner's confirmed static policy contradicts the actual
+                # advertised configuration. A later valid advertisement alone
+                # cannot prove a process restart cleared retained replay.
+                self.hass.config_entries.async_update_entry(self._entry, data={
+                    **self._entry.data, CONF_STATIC_REPORT_POLICY: False,
+                })
+            self.async_write_ha_state()
+
+    @callback
     def _on_bridge_availability(self, message):
         if self._removed:
             return
         if (state := self._parse_availability(message)) is not None:
             self._bridge_available = state == "online"
+            if self._report_policy is not None:
+                self._report_policy.reset(forget_config=not self._bridge_available)
+                self._invalidate_write_baselines()
+                self._finish_save("error", error="Zigbee2MQTT bridge state was reported again; refresh weekly evidence")
             if not self._bridge_available:
                 self._latest_record = None
                 self._request_binding(None, error="Zigbee2MQTT bridge became unavailable")
@@ -421,6 +547,9 @@ class ThermostatScheduleSensor(SensorEntity):
         self.async_on_remove(mqtt.async_subscribe_connection_status(self.hass, self._on_connection))
         self.async_on_remove(await mqtt.async_subscribe(
             self.hass, self._bridge_topic, self._on_bridge_availability, qos=0))
+        if self._report_policy is not None:
+            self.async_on_remove(await mqtt.async_subscribe(
+                self.hass, f"{self._identity.base_topic}/bridge/info", self._on_bridge_info, qos=0))
         self.async_on_remove(await mqtt.async_subscribe(
             self.hass, self._devices_topic, self._on_devices, qos=0))
 

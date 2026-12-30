@@ -32,6 +32,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     model = entry.data.get(CONF_MODEL, DEFAULT_MODEL)
     if not isinstance(model, str) or model not in MODELS:
         raise ConfigEntryError("Unsupported Zigbee2MQTT thermostat model")
+    if not MODELS[model].matches_config(entry.data):
+        raise ConfigEntryError("Thermostat schedule contract is unsupported or unverified")
     try:
         identity = DeviceIdentity(entry.data[CONF_BASE_TOPIC], entry.data[CONF_IEEE_ADDRESS])
         if not valid_topic_path(entry.data[CONF_FRIENDLY_NAME]):
