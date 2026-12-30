@@ -7,9 +7,9 @@
 [![CI status](https://github.com/DanLen97/ha-thermostat-schedule/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/DanLen97/ha-thermostat-schedule/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-2a8f85)](LICENSE)
 
-**Edit native weekly heating schedules for supported Zigbee2MQTT thermostats in Home Assistant.**
+**Edit native weekly heating schedules for Zigbee2MQTT radiator thermostats in Home Assistant.**
 
-Native Heating Schedule is a compact dashboard card for [supported Zigbee2MQTT thermostats](#supported-devices). Drag time and temperature handles, enter exact values, or copy a day's plan on independent-day models. Additional models offer an [experimental read-only preview](#experimental-read-only-previews).
+Native Heating Schedule is a compact dashboard card for [supported Zigbee2MQTT thermostats](#supported-devices). Drag time and temperature handles, enter exact values, or copy a day's plan across the week on independent-day models.
 
 <!-- ha-marketplace:exclude-start -->
 [![Open repository in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
@@ -72,7 +72,7 @@ The hero animations show the independent-day editor with synthetic schedules and
 - [Zigbee2MQTT](https://www.zigbee2mqtt.io/) running with a supported thermostat already paired.
 - Home Assistant's [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) connected to the same broker.
 
-The dashboard card is included with the integration. No separate card download, add-on or web server is needed. Check [supported devices](#supported-devices), especially the additional requirements for Bosch and Moes BRT, or the [experimental read-only models](#experimental-read-only-previews).
+The dashboard card is included with the integration. No separate card download, add-on or web server is needed. Check [supported devices](#supported-devices), especially the additional requirements for Bosch and Moes BRT.
 
 <!-- ha-marketplace:exclude-start -->
 ### Install the integration
@@ -96,7 +96,7 @@ For other installation options, see the [technical guide](docs/technical-guide.m
 1. After installation, select the button or search for **Native Heating Schedule** in **Settings** > **Devices & services** > **Add integration**.
 2. Leave the base topic as `zigbee2mqtt` unless you use a custom value. Leave the device field empty to find your thermostats.
 3. On Home Assistant 2026.11+, the first setup offers **Load the dashboard card automatically** (off by default). Enable it only for a new installation with no existing resource for this card (including YAML or extra frontend modules). If unsure, leave it off and use the manual card resource instructions below.
-4. Select your thermostat and finish setup. Repeat for each thermostat. For automatic loading the choice is shared by all configured devices. Bosch BTH-RA and Moes BRT-100-TRV start read-only; follow the [guarded setup guide](docs/guarded-schedule-setup.md) before enabling writes. For an experimental preview model, explicitly accept **I understand this is a view-only preview.** No editing is enabled for these models.
+4. Select your thermostat and finish setup. Repeat for each thermostat. For automatic loading the choice is shared by all configured devices. Bosch BTH-RA and Moes BRT-100-TRV start read-only; follow the [guarded setup guide](docs/guarded-schedule-setup.md) before enabling writes.
 
 Refresh Home Assistant in your browser or app.
 
@@ -131,8 +131,6 @@ Home Assistant does not create dashboard cards automatically.
 
 ## Using the card
 
-For editable models:
-
 - Choose a weekday, drag time or temperature handles, or tap an interval for exact settings.
 - Use **Copy day** to review and copy a plan to other weekdays on independent-day models. BRT uses three shared groups and an explicit whole-program review instead, without a Copy day/group action.
 - Changes stay local until you click **Save**. Use **Discard** to cancel.
@@ -143,7 +141,7 @@ For editable models:
 ## Common questions
 
 - **No card or an old card?** Check the configured [loading method](docs/technical-guide.md#choose-a-card-loading-method), then reload the browser or Companion app. Do not register the same card twice.
-- **A day is unknown or editing is blocked?** Check the thermostat, bridge and MQTT connection; wait for a valid eligible schedule report. The integration does not invent a missing plan. For guarded Bosch/BRT profiles, see [guarded setup and status](docs/guarded-schedule-setup.md#why-the-card-may-stay-read-only) for the stricter complete-week/program eligibility. For a read-only preview, see the [preview guide](docs/read-only-preview.md#what-the-card-shows); missing reports do not enable editing.
+- **A day is unknown or editing is blocked?** Check the thermostat, bridge and MQTT connection; wait for a valid eligible schedule report. The integration does not invent a missing plan. For guarded Bosch/BRT profiles, see [guarded setup and status](docs/guarded-schedule-setup.md#why-the-card-may-stay-read-only) for the stricter complete-week/program eligibility.
 - **Save timed out or the report differs?** Keep the draft and compare the latest native schedule before deciding whether to retry. See [save and recovery](docs/technical-guide.md#editing-save-and-recovery).
 
 The integration uses your existing Home Assistant MQTT connection and requires no new vendor credentials. Schedules and device details may appear in Home Assistant or broker data. See [data and privacy](docs/technical-guide.md#data-updates-and-privacy) before sharing diagnostics.
@@ -163,35 +161,7 @@ Bosch and BRT support are conditional development-branch implementations for Zig
 - **Bosch:** exact raw models `RBSH-TRV0-ZB-EU` / `RBSH-TRV1-ZB-EU` and explicit midnight starts every day.
 - **BRT:** exact raw `TS0601` with `_TZE200_b6wax7g0`, `_TZE200_6y7kyjga` or `_TZE200_qsoecqlk` (Sibling alias only the last fingerprint). Four strictly ordered starts beginning at midnight per Mon-Fri, Sat and Sun group (1-minute time steps, integer 5-34 °C throughout); fractional, missing or off-grid baseline blocks writing. Save reviews and writes the complete program once, never an individual day; no Copy day/group, padding or mode changes.
 
-Independent physical storage, restoration and operation without Home Assistant are still unverified even for the first two models. The thermostat executes its own native schedule. Saving sends schedule settings only; it does not send an operating-mode or current-setpoint command. The device may update its current heating target according to its schedule. Other than the editable models above and the experimental previews below, other models and ZHA are not supported. See the [complete pinned research matrix](docs/research/zigbee2mqtt-support-matrix.md). Want to help add another model? See the [thermostat evidence guide](CONTRIBUTING.md).
-
-
-### Experimental read-only previews
-
-Want to see schedule information from another thermostat? These 13 reviewed
-definition IDs across five model families can display reported values if
-Zigbee2MQTT already publishes them.
-**They cannot edit or save a schedule.** No physical hardware tests have
-been performed for these preview profiles.
-
-| Zigbee2MQTT definition model | What the preview shows |
-| --- | --- |
-| **SONOFF TRV-ZBT / TRV-ZBL** | Reported weekday events; program selection is an unverified hint. |
-| **Danfoss Ally 014G2461** | Matching day reports; unknown before the first reported event. |
-| **Tuya TV02-Zigbee** and exact aliases TV01-ZB, ZTRV-ZX-TV01-MS, ZTRV-ZX-TV02, HA-08_THERMO, TV06, ETT-8 | Named day reports and reported working-day mode hint. |
-| **Moes BHT-002** and exact alias BHT-002/BHT-006 | Four reported events per shared weekday/weekend group. |
-| **Aqara E1 SRTS-A01** | Four reported events and selected-day membership; not a proven effective heating plan. |
-
-These previews require the exact reviewed **Zigbee2MQTT 2.14.4 / converter
-26.139.0** versions and verified native device definitions. Exact raw models
-and manufacturer fingerprints, setup and limitations are in the
-[read-only preview guide](docs/read-only-preview.md).
-
-Select the thermostat during setup, confirm the view-only notice, then add
-the normal dashboard card and choose its schedule entity. The card displays
-**Read-only**; no Save, edit/drag, copy or schedule/mode commands. Missing,
-invalid or possibly cached information may remain incomplete. The preview
-does not request new reports or attempt to restore a lost schedule.
+Independent physical storage, restoration and operation without Home Assistant are still unverified even for the first two models. The thermostat executes its own native schedule. Saving sends schedule settings only; it does not send an operating-mode or current-setpoint command. The device may update its current heating target according to its schedule. Other models (including SONOFF Gen2) and ZHA are not supported; see the [complete pinned research matrix](docs/research/zigbee2mqtt-support-matrix.md). Want to help add another model? See the [thermostat evidence guide](CONTRIBUTING.md).
 
 ## Help and documentation
 
@@ -199,6 +169,6 @@ does not request new reports or attempt to restore a lost schedule.
 - [Card loading and browser refresh](docs/technical-guide.md#choose-a-card-loading-method)
 - [Troubleshooting](docs/technical-guide.md#troubleshooting) · [Remove the integration](docs/technical-guide.md#remove-the-integration)
 - [Save behavior and recovery](docs/technical-guide.md#editing-save-and-recovery)
-- [Guarded Bosch/BRT setup](docs/guarded-schedule-setup.md) · [Experimental read-only previews](docs/read-only-preview.md) · [Research matrix](docs/research/zigbee2mqtt-support-matrix.md)
+- [Guarded Bosch/BRT setup](docs/guarded-schedule-setup.md) · [Research matrix](docs/research/zigbee2mqtt-support-matrix.md)
 - [Developer guide, adapter interface, tests and physical-device checklist](docs/development.md)
 - [Report an issue](https://github.com/DanLen97/ha-thermostat-schedule/issues) · [MIT license](LICENSE)

@@ -40,13 +40,6 @@
         "data": {
           "confirm_static_report_policy": "I confirm the static configuration and Zigbee2MQTT restart."
         }
-      },
-      "readonly": {
-        "title": "Experimental view-only schedule",
-        "description": "This preview shows only observed, possibly cached schedule data. It cannot change the native schedule and sends no MQTT commands. Only reviewed Zigbee2MQTT versions are displayed.",
-        "data": {
-          "confirm_readonly": "I understand this is a view-only preview."
-        }
       }
     },
     "error": {
@@ -61,8 +54,7 @@
       "card_loading_policy_changed": "Automatic dashboard card loading was configured differently in another setup. Restart this setup to use the now-established shared loading policy.",
       "device_not_found": "No uniquely matching supported thermostat was reported by Zigbee2MQTT.",
       "reconfigure_not_supported": "This thermostat does not use a separate write confirmation.",
-      "reconfigure_successful": "The settings were updated.",
-      "readonly_declined": "The view-only preview was not accepted."
+      "reconfigure_successful": "The settings were updated."
     }
   }
 }

@@ -40,13 +40,6 @@
         "data": {
           "confirm_static_report_policy": "Ich bestätige die statische Konfiguration und den Neustart von Zigbee2MQTT."
         }
-      },
-      "readonly": {
-        "title": "Experimentelle Nur-Lese-Ansicht",
-        "description": "Diese Vorschau zeigt nur beobachtete, möglicherweise zwischengespeicherte Zeitplandaten. Sie kann den nativen Zeitplan nicht ändern und sendet keine MQTT-Befehle. Nur die geprüften Zigbee2MQTT-Versionen werden angezeigt.",
-        "data": {
-          "confirm_readonly": "Ich akzeptiere die experimentelle Nur-Lese-Ansicht."
-        }
       }
     },
     "error": {
@@ -61,8 +54,7 @@
       "card_loading_policy_changed": "Die Einstellung zum automatischen Laden der Dashboard-Karte wurde in einer anderen Einrichtung geändert. Starte diese Einrichtung erneut, um die nun geltende gemeinsame Einstellung zu verwenden.",
       "device_not_found": "Zigbee2MQTT hat kein eindeutig passendes unterstütztes Thermostat gemeldet.",
       "reconfigure_not_supported": "Für dieses Thermostat gibt es keine zusätzliche Schreibfreigabe.",
-      "reconfigure_successful": "Die Einstellungen wurden aktualisiert.",
-      "readonly_declined": "Nur-Lese-Ansicht wurde nicht bestätigt."
+      "reconfigure_successful": "Die Einstellungen wurden aktualisiert."
     }
   }
 }
