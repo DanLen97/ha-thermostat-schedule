@@ -484,3 +484,28 @@ async def test_full_scope_baseline_cas_checks_redundant_slots_even_with_current_
     with pytest.raises(HomeAssistantError):
         await save(hass, entity_id, hass_admin_user, expected=first["expected"])
     mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_program_json_cannot_authorize_or_confirm(hass, mqtt_mock, brt_sensor, hass_admin_user):
+    _, entity_id = brt_sensor
+    await deliver(hass, NAME, {"battery": 75})
+    # Deliberately conflicting duplicate JSON keys are ambiguous before parsing;
+    # a default last-value-wins JSON decoder would silently accept PROGRAM.
+    raw = '{"programming_mode":null,"programming_mode":' + json.dumps(PROGRAM) + '}'
+    async_fire_mqtt_message(hass, f"{BASE}/{NAME}", raw)
+    await hass.async_block_till_done()
+    assert attrs(hass, entity_id)["scope_write_eligible"] is False
+    assert attrs(hass, entity_id)["report_policy_status"] == "waiting_for_schedule_free_telemetry"
+    await establish(hass)
+    await save(hass, entity_id, hass_admin_user)
+    raw = '{"programming_mode":' + json.dumps(PROGRAM) + ',"programming_mode":' + json.dumps(TARGET) + '}'
+    async_fire_mqtt_message(hass, f"{BASE}/{NAME}", raw)
+    await hass.async_block_till_done()
+    state = attrs(hass, entity_id)
+    assert state["scope_write_eligible"] is False
+    assert state["save_operation"]["status"] == "error"
+    assert state["report_policy_status"] == "waiting_for_schedule_free_telemetry"
+    await deliver(hass, NAME, {"programming_mode": TARGET})
+    assert attrs(hass, entity_id)["save_operation"]["status"] == "error"
+    mqtt_mock.async_publish.assert_called_once()
