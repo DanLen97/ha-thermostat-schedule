@@ -26,6 +26,20 @@
         "data": {
           "friendly_name": "Device friendly name or IEEE address"
         }
+      },
+      "provenance": {
+        "title": "Conditional schedule writes",
+        "description": "The schedule is read-only by default. Enable writes only if you configured the documented per-device options (filtered_cache for every native schedule field, retain: false, optimistic: false) before fully restarting Zigbee2MQTT, and will keep them unchanged until you re-review and restart. The integration also checks the advertised bridge configuration.",
+        "data": {
+          "confirm_static_report_policy": "I confirm the static configuration and Zigbee2MQTT restart."
+        }
+      },
+      "reconfigure": {
+        "title": "Conditional schedule writes",
+        "description": "The schedule is read-only by default. Enable writes only if you configured the documented per-device options (filtered_cache for every native schedule field, retain: false, optimistic: false) before fully restarting Zigbee2MQTT, and will keep them unchanged until you re-review and restart. The integration also checks the advertised bridge configuration.",
+        "data": {
+          "confirm_static_report_policy": "I confirm the static configuration and Zigbee2MQTT restart."
+        }
       }
     },
     "error": {
@@ -37,7 +51,10 @@
     "abort": {
       "already_configured": "This thermostat is already configured for this Zigbee2MQTT instance.",
       "overlapping_base": "Two Zigbee2MQTT base topics must not be nested within each other.",
-      "card_loading_policy_changed": "Automatic dashboard card loading was configured differently in another setup. Restart this setup to use the now-established shared loading policy."
+      "card_loading_policy_changed": "Automatic dashboard card loading was configured differently in another setup. Restart this setup to use the now-established shared loading policy.",
+      "device_not_found": "No uniquely matching supported thermostat was reported by Zigbee2MQTT.",
+      "reconfigure_not_supported": "This thermostat does not use a separate write confirmation.",
+      "reconfigure_successful": "The settings were updated."
     }
   }
 }

@@ -10,7 +10,7 @@ from .schedule import DAYS, DayPlan
 
 
 class BoschAdapter:
-    """Decode schedule_<day>; never invent a midnight temperature.
+    """Decode weekly_schedule_<day>; never invent a midnight temperature.
 
     Contract: zigbee-herdsman-converters v26.139.0 boschThermostatExtend
     .raWeeklySchedule; non-midnight days depend on the previous day and
@@ -66,13 +66,13 @@ class BoschAdapter:
             return None
 
     def decode_report(self, payload: Mapping[str, object]) -> dict[str, DayPlan | None]:
-        return {day: self.decode_day(payload[f"schedule_{day}"])
-                for day in DAYS if f"schedule_{day}" in payload}
+        return {day: self.decode_day(payload[f"weekly_schedule_{day}"])
+                for day in DAYS if f"weekly_schedule_{day}" in payload}
 
     def encode_day(self, day: str, plan: DayPlan) -> dict[str, str]:
         if day not in DAYS:
             raise ValueError("Invalid weekday")
         normalized = self.normalize_plan(plan, editor_grid=True)
-        return {f"schedule_{day}": " ".join(
+        return {f"weekly_schedule_{day}": " ".join(
             f"{segment['start_minute'] // 60:02d}:{segment['start_minute'] % 60:02d}/{segment['temperature']:g}"
             for segment in normalized)}
