@@ -29,14 +29,14 @@
       },
       "provenance": {
         "title": "Conditional schedule writes",
-        "description": "The schedule is read-only by default. Enable writes only if you configured the documented per-device options (filtered_cache for every native schedule field, retain: false, optimistic: false) before fully restarting Zigbee2MQTT, and will keep them unchanged until you re-review and restart. The integration also checks the advertised bridge configuration.",
+        "description": "The schedule is read-only by default. Enable writes only if you configured the documented per-device options (filtered_cache for every native schedule field, retain: false, optimistic: false) before fully restarting the Zigbee2MQTT process, and no other MQTT publishers or extensions publish device state. Disable this permission before any relevant change, fully restart Zigbee2MQTT afterward, and confirm the settings again. The integration also checks the advertised bridge configuration.",
         "data": {
           "confirm_static_report_policy": "I confirm the static configuration and Zigbee2MQTT restart."
         }
       },
       "reconfigure": {
         "title": "Conditional schedule writes",
-        "description": "The schedule is read-only by default. Enable writes only if you configured the documented per-device options (filtered_cache for every native schedule field, retain: false, optimistic: false) before fully restarting Zigbee2MQTT, and will keep them unchanged until you re-review and restart. The integration also checks the advertised bridge configuration.",
+        "description": "The schedule is read-only by default. Enable writes only if you configured the documented per-device options (filtered_cache for every native schedule field, retain: false, optimistic: false) before fully restarting the Zigbee2MQTT process, and no other MQTT publishers or extensions publish device state. Disable this permission before any relevant change, fully restart Zigbee2MQTT afterward, and confirm the settings again. The integration also checks the advertised bridge configuration.",
         "data": {
           "confirm_static_report_policy": "I confirm the static configuration and Zigbee2MQTT restart."
         }

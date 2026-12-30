@@ -29,14 +29,14 @@
       },
       "provenance": {
         "title": "Bedingte Zeitplanänderungen",
-        "description": "Standardmäßig ist der Zeitplan schreibgeschützt. Aktiviere Änderungen nur, wenn du die dokumentierten Geräteoptionen (filtered_cache für alle nativen Zeitplanfelder, retain: false, optimistic: false) vor einem vollständigen Neustart von Zigbee2MQTT gesetzt hast und diese Einstellungen bis zur erneuten Prüfung und zum Neustart unverändert lässt. Die Integration prüft zusätzlich die gemeldete Bridge-Konfiguration.",
+        "description": "Standardmäßig ist der Zeitplan schreibgeschützt. Aktiviere Änderungen nur, wenn du die dokumentierten Geräteoptionen (filtered_cache für alle nativen Zeitplanfelder, retain: false, optimistic: false) vor einem vollständigen Neustart des Zigbee2MQTT-Prozesses gesetzt hast und keine anderen MQTT-Publisher oder Erweiterungen die Gerätezustände veröffentlichen. Deaktiviere diese Freigabe vor jeder relevanten Änderung, starte Zigbee2MQTT danach vollständig neu und bestätige die Einstellungen erneut. Die Integration prüft zusätzlich die gemeldete Bridge-Konfiguration.",
         "data": {
           "confirm_static_report_policy": "Ich bestätige die statische Konfiguration und den Neustart von Zigbee2MQTT."
         }
       },
       "reconfigure": {
         "title": "Bedingte Zeitplanänderungen",
-        "description": "Standardmäßig ist der Zeitplan schreibgeschützt. Aktiviere Änderungen nur, wenn du die dokumentierten Geräteoptionen (filtered_cache für alle nativen Zeitplanfelder, retain: false, optimistic: false) vor einem vollständigen Neustart von Zigbee2MQTT gesetzt hast und diese Einstellungen bis zur erneuten Prüfung und zum Neustart unverändert lässt. Die Integration prüft zusätzlich die gemeldete Bridge-Konfiguration.",
+        "description": "Standardmäßig ist der Zeitplan schreibgeschützt. Aktiviere Änderungen nur, wenn du die dokumentierten Geräteoptionen (filtered_cache für alle nativen Zeitplanfelder, retain: false, optimistic: false) vor einem vollständigen Neustart des Zigbee2MQTT-Prozesses gesetzt hast und keine anderen MQTT-Publisher oder Erweiterungen die Gerätezustände veröffentlichen. Deaktiviere diese Freigabe vor jeder relevanten Änderung, starte Zigbee2MQTT danach vollständig neu und bestätige die Einstellungen erneut. Die Integration prüft zusätzlich die gemeldete Bridge-Konfiguration.",
         "data": {
           "confirm_static_report_policy": "Ich bestätige die statische Konfiguration und den Neustart von Zigbee2MQTT."
         }
