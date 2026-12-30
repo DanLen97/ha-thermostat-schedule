@@ -91,8 +91,25 @@ function hasWriteEligibility(attributes?: Attributes): boolean {
   const eligible=attributes?.write_eligible_days;
   return Array.isArray(eligible) && eligible.every(day=>DAYS.includes(day as Day));
 }
+function reportPolicyReady(attributes?:Attributes):boolean {
+  const status=attributes?.report_policy_status;
+  return status===undefined || status==="ready"; // legacy sensors omit this policy
+}
+function reportPolicyMessage(attributes:Attributes|undefined,german:boolean):string|undefined {
+  const text=(de:string,en:string)=>german?de:en;
+  switch(attributes?.report_policy_status){
+    case undefined: case "ready": return undefined;
+    case "owner_confirmation_required":return text("Gerätebesitzer: Einrichtung in den Integrationseinstellungen bestätigen","Device owner: confirm setup in integration settings");
+    case "waiting_for_verified_bridge_policy":return text("Warte auf geprüfte Zigbee2MQTT-Einstellungen","Waiting for verified Zigbee2MQTT settings");
+    case "waiting_for_schedule_free_telemetry":
+    case "waiting_for_fresh_midnight_week":
+    case "waiting_for_fresh_program":return text("Warte auf aktuelle Gerätemeldungen","Waiting for fresh device reports");
+    default:return text("Schreibschutz nicht geprüft","Schedule write protection not verified");
+  }
+}
+
 function writeEligible(attributes: Attributes | undefined, day: Day) {
-  return hasWriteEligibility(attributes) && (attributes!.write_eligible_days as Day[]).includes(day);
+  return reportPolicyReady(attributes) && hasWriteEligibility(attributes) && (attributes!.write_eligible_days as Day[]).includes(day);
 }
 function saveOperation(value: unknown): SaveOperation | undefined {
   if (!isRecord(value) || typeof value.request_id !== "string" || !DAYS.includes(value.day as Day)
@@ -219,7 +236,7 @@ export class ThermostatScheduleCard extends LitElement {
   }
   private scopeReady():boolean {
     const a=this.state?.attributes, operation=a?.save_operation;
-    return !this.writeModeConflict && !!scopeProgram(a) && !!token(a?.scope_epoch) && a?.scope_write_eligible===true
+    return !this.writeModeConflict && reportPolicyReady(a) && !!scopeProgram(a) && !!token(a?.scope_epoch) && a?.scope_write_eligible===true
       && Array.isArray(a.write_eligible_days) && a.write_eligible_days.length===0
       && (operation===null || !!scopeOperation(operation))
       && this.state?.state!=="unknown" && this.state?.state!=="unavailable" && this.identityReady();
@@ -229,7 +246,7 @@ export class ThermostatScheduleCard extends LitElement {
     return !!this.boundIdentity && deviceIdentity(this.state?.attributes)===this.boundIdentity;
   }
   private editingReady(): boolean {
-    return this.scoped ? this.scopeReady() : !this.writeModeConflict && this.identityReady() && (this.state?.attributes.write_mode===undefined || this.state?.attributes.write_mode==="day") && hasWriteEligibility(this.state?.attributes);
+    return this.scoped ? this.scopeReady() : !this.writeModeConflict && reportPolicyReady(this.state?.attributes) && this.identityReady() && (this.state?.attributes.write_mode===undefined || this.state?.attributes.write_mode==="day") && hasWriteEligibility(this.state?.attributes);
   }
   private get scopeBackendPending():boolean { return scopeOperation(this.state?.attributes.save_operation)?.status==="pending"; }
   private get backendPending(): boolean { if(this.scoped) return this.scopeBackendPending; return saveOperation(this.state?.attributes.save_operation)?.status === "pending"; }
@@ -826,6 +843,7 @@ export class ThermostatScheduleCard extends LitElement {
     const confirmed = this.scoped ? this.scopeReady() && exactProgram(scopeProgram(state?.attributes),this.scopeConfirmed) : !!this._confirmations[chosen] && samePlan(reported,this._confirmations[chosen]?.plan);
     const failed = DAYS.find(day=>this._drafts[day]?.phase === "error");
     const text = (de:string,en:string) => german ? de : en;
+    const policyMessage=reportPolicyMessage(state?.attributes,german);
     const freshness = state?.attributes.schedule_freshness;
     const cached = isRecord(freshness) && freshness[chosen] === "cached";
     const canCopy = canEdit && !this.drag && !!this.sourcePlan(chosen);
@@ -902,8 +920,8 @@ export class ThermostatScheduleCard extends LitElement {
       </section>` : nothing}
       ${unavailable ? html`<p class="empty" role="status">${german ? "Nicht verfügbar" : "Unavailable"}</p>`
         : plan ? html`${this.chart(plan, days, groupLabel(chosen,"long"), locale, canEdit && reported ? (index) => this.selectInterval(chosen,index) : undefined, selected,
-          canManipulate && reported ? (event,kind,index,low,high) => this.beginDrag(event,kind,index,chosen,editablePlan!,reported,limits!,low,high) : undefined,currentMinute,fields,!!editablePlan)}${!eligible ? html`<p class="freshness" role="status">${text("Warte auf aktuellen Zeitplan","Waiting for fresh schedule")}</p>` : cached ? html`<p class="freshness" role="status">${german ? "Zwischengespeicherter Zeitplan" : "Cached schedule"}</p>` : nothing}`
-        : html`<p class="empty" role="status">${german ? "Kein gemeldeter Zeitplan" : "No reported schedule"}</p>`}
+          canManipulate && reported ? (event,kind,index,low,high) => this.beginDrag(event,kind,index,chosen,editablePlan!,reported,limits!,low,high) : undefined,currentMinute,fields,!!editablePlan)}${policyMessage || !eligible ? html`<p class="freshness" role="status">${policyMessage ?? text("Warte auf aktuellen Zeitplan","Waiting for fresh schedule")}</p>` : cached ? html`<p class="freshness" role="status">${german ? "Zwischengespeicherter Zeitplan" : "Cached schedule"}</p>` : nothing}`
+        : html`<p class="empty" role="status">${policyMessage ?? text("Kein gemeldeter Zeitplan","No reported schedule")}</p>`}
       ${reported && limits && selected!==undefined && selectedField ? html`<div class="interval-editor">
         <div class="precision">
           <label>${text("Startzeit","Start time")}<input type="time" step=${(limits?.time_step ?? 15)*60} .value=${selectedField.time} ?disabled=${busy || !canEdit || !!this.drag || selected === 0} @input=${(e:Event)=>this.changeField("time",(e.target as HTMLInputElement).value)}></label>

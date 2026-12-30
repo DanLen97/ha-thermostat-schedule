@@ -67,4 +67,24 @@ describe("shared model-agnostic card", () => {
     expect([...editor.shadowRoot!.querySelectorAll<HTMLOptionElement>("option")].map(o=>o.value))
       .toContain(silver);
   });
+  it("explains guarded Bosch readiness, blocks unknown policy and preserves legacy undefined status",async()=>{
+    const card=await mount(sonoff);
+    const hass=fixture(),base=hass.states[sonoff];
+    const report=async(policy?:string)=>{
+      card.hass={...hass,states:{...hass.states,[sonoff]:{...base,attributes:{...base.attributes,model:"Bosch BTH-RA",...(policy===undefined?{}:{report_policy_status:policy})}}}};
+      await card.updateComplete;
+    };
+    await report("waiting_for_fresh_midnight_week");
+    expect(card.shadowRoot?.querySelector(".freshness")?.textContent).toContain("Waiting for fresh device reports");
+    expect(card.shadowRoot?.querySelector(".interval-edit")).toBeNull();
+    await report("owner_confirmation_required");
+    expect(card.shadowRoot?.querySelector(".freshness")?.textContent).toContain("Device owner: confirm setup");
+    await report("future_unknown_policy");
+    expect(card.shadowRoot?.querySelector(".interval-edit")).toBeNull();
+    await report("ready");
+    expect(card.shadowRoot?.querySelector(".interval-edit")).not.toBeNull();
+    await report();
+    expect(card.shadowRoot?.querySelector(".interval-edit")).not.toBeNull();
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
 });

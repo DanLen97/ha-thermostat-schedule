@@ -8,12 +8,12 @@ const saturday=[{start_minute:0,temperature:18},{start_minute:450,temperature:22
 const sunday=saturday.map(x=>({...x,temperature:x.temperature-.5}));
 const program={weekdays,saturday,sunday};
 const attributes={model:"BHT-002",thermostat_schedule:true,device_identity:identity,write_mode:"scope",scope_id:"program",scope_epoch:epoch,scope_write_eligible:true,scope_groups:{weekdays:["monday","tuesday","wednesday","thursday","friday"],saturday:["saturday"],sunday:["sunday"]},scope_program:program,write_eligible_days:[],capabilities:{min_temperature:5,max_temperature:35,temperature_step:.5,time_step:1,max_segments:4,min_segments:4},save_operation:null};
-async function mount(){
+async function mount(language="en"){
  const card=document.createElement("thermostat-schedule-card") as ThermostatScheduleCard;
  const callService=vi.fn(async(_domain:string,_service:string,_data:Record<string,unknown>)=>{});
  card.setConfig({entity,show_quick_selection:true,show_day_preview:true});
  const report=async(overrides:Record<string,unknown>={},state="ready")=>{
-   card.hass={language:"en",config:{time_zone:"Europe/Vienna"},callService,states:{[entity]:{state,attributes:{...attributes,...overrides}}}};
+   card.hass={language,config:{time_zone:"Europe/Vienna"},callService,states:{[entity]:{state,attributes:{...attributes,...overrides}}}};
    await card.updateComplete;
  };
  document.body.append(card);await report();
@@ -207,5 +207,33 @@ describe("complete shared program",()=>{
     await c.report({model:"BRT-100-TRV",capabilities:brtCaps,scope_program:brtProgram});
     await c.click(".interval-edit:nth-child(2)");await c.input("input[type=number]","17");await c.click(".save");
     expect(c.callService.mock.calls[0][2]).toMatchObject({expected:brtProgram,desired:{...brtProgram,weekdays:weekdays.map((s,i)=>i===1?{...s,temperature:17}:s)}});
+  });
+  it("explains guarded report policy in the existing status area and blocks contradictory or unknown status",async()=>{
+    const c=await mount();
+    for(const [status,message] of [
+      ["owner_confirmation_required","Device owner: confirm setup in integration settings"],
+      ["waiting_for_verified_bridge_policy","Waiting for verified Zigbee2MQTT settings"],
+      ["waiting_for_schedule_free_telemetry","Waiting for fresh device reports"],
+      ["waiting_for_fresh_program","Waiting for fresh device reports"],
+      ["unrecognized_status","Schedule write protection not verified"]
+    ]){
+      await c.report({report_policy_status:status});
+      expect(c.root.querySelector(".freshness")?.textContent).toContain(message);
+      expect(c.root.querySelector(".interval-edit")).toBeNull();
+      expect(c.root.querySelector<HTMLButtonElement>(".save")?.disabled).toBe(true);
+    }
+    await c.report({scope_program:null,report_policy_status:"owner_confirmation_required"});
+    expect(c.root.querySelector(".empty")?.textContent).toContain("Device owner: confirm setup");
+    await c.report({report_policy_status:"ready"});
+    expect(c.root.querySelector(".interval-edit")).not.toBeNull();
+    expect(c.callService).not.toHaveBeenCalled();
+  });
+  it("localizes guarded readiness without adding a separate settings action",async()=>{
+    const c=await mount("de");
+    await c.report({scope_program:null,report_policy_status:"owner_confirmation_required"});
+    expect(c.root.querySelector(".empty")?.textContent).toContain("Gerätebesitzer: Einrichtung in den Integrationseinstellungen bestätigen");
+    await c.report({report_policy_status:"waiting_for_verified_bridge_policy"});
+    expect(c.root.querySelector(".freshness")?.textContent).toContain("Warte auf geprüfte Zigbee2MQTT-Einstellungen");
+    expect(c.callService).not.toHaveBeenCalled();
   });
 });
