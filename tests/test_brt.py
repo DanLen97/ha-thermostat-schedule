@@ -195,3 +195,36 @@ class TestBrtProgramCodec(unittest.TestCase):
             token.saturday = token.sunday
         self.assertEqual(self.codec.encode_program(token), {"programming_mode": PROGRAM})
         self.assertEqual(self.codec.replace_group(token, "saturday", valid), token)
+
+    def test_scoped_plan_api_roundtrips_exact_slots_and_rejects_missing_groups(self):
+        token = self.codec.decode_program(PROGRAM)
+        expected = {
+            "weekdays": [
+                {"start_minute": 0, "temperature": 17},
+                {"start_minute": 367, "temperature": 21},
+                {"start_minute": 555, "temperature": 21},
+                {"start_minute": 1200, "temperature": 17},
+            ],
+            "saturday": [
+                {"start_minute": 0, "temperature": 18},
+                {"start_minute": 420, "temperature": 22},
+                {"start_minute": 660, "temperature": 20},
+                {"start_minute": 1320, "temperature": 18},
+            ],
+            "sunday": [
+                {"start_minute": 0, "temperature": 17},
+                {"start_minute": 480, "temperature": 21},
+                {"start_minute": 720, "temperature": 19},
+                {"start_minute": 1439, "temperature": 17},
+            ],
+        }
+        self.assertEqual(self.codec.scope_plan(token), expected)
+        self.assertEqual(self.codec.decode_scope_plan(expected), token)
+        with self.assertRaises(ValueError):
+            self.codec.decode_scope_plan({"weekdays": expected["weekdays"]})
+        with self.assertRaises(ValueError):
+            self.codec.decode_scope_plan({**expected, "copy_sources": []})
+        with self.assertRaises(ValueError):
+            self.codec.decode_scope_plan({
+                **expected, "sunday": [{**expected["sunday"][0], "temperature": 17.5}, *expected["sunday"][1:]]
+            })

@@ -53,3 +53,54 @@ save_day:
       required: true
       selector:
         text:
+
+save_scope:
+  name: Save complete native schedule program
+  description: Requests exactly one complete reviewed program; check the schedule sensor's operation status for a matching MQTT report.
+  fields:
+    entity_id:
+      name: Schedule sensor
+      description: Exact entity ID of the configured native schedule sensor.
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: thermostat_schedule
+              domain: sensor
+    expected_device_identity:
+      name: Expected device identity
+      description: Exact device_identity attribute captured at the start of editing.
+      required: true
+      selector:
+        text:
+    scope_id:
+      name: Native program scope
+      required: true
+      selector:
+        select:
+          options:
+            - program
+    expected_scope_epoch:
+      name: Expected program review epoch
+      description: Exact scope_epoch attribute captured with the complete reviewed program.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Expected complete program
+      description: All three exact group plans from scope_program, including every start slot.
+      required: true
+      selector:
+        object:
+    desired:
+      name: New complete program
+      description: All three reviewed group plans, including unchanged slots and groups.
+      required: true
+      selector:
+        object:
+    request_id:
+      name: Request ID
+      description: Unique client-generated ID for this attempt.
+      required: true
+      selector:
+        text:

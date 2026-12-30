@@ -56,6 +56,13 @@ class BrtProgram:
 class BrtProgramCodec:
     """Represent the complete, reversible BRT native program."""
 
+    model = "Moes BRT-100-TRV"
+
+    @property
+    def capabilities(self) -> dict[str, int | float]:
+        return {"min_temperature": 5, "max_temperature": 34, "temperature_step": 1,
+                "time_step": 1, "min_segments": 4, "max_segments": 4}
+
     @staticmethod
     def matches_profile(definition_model: object, zigbee_model: object, manufacturer: object) -> bool:
         """Match exact pinned definition and Zigbee manufacturer fingerprint."""
@@ -100,11 +107,10 @@ class BrtProgramCodec:
             for group in _GROUPS for slot in getattr(token, group)
         )}
 
-    def replace_group(self, token: BrtProgram, group: str, plan: object) -> BrtProgram:
-        """Create a new entire program from one explicit four-slot group edit."""
-        if (type(token) is not BrtProgram or group not in _GROUPS
-                or type(plan) is not list or len(plan) != 4):
-            raise ValueError("Expected complete four-slot group edit")
+    @staticmethod
+    def _decode_group_plan(plan: object) -> tuple[BrtSlot, ...]:
+        if type(plan) is not list or len(plan) != 4:
+            raise ValueError("Expected complete four-slot group")
         slots: list[BrtSlot] = []
         for segment in plan:
             if type(segment) is not dict or set(segment) != {"start_minute", "temperature"}:
@@ -112,9 +118,33 @@ class BrtProgramCodec:
             temperature = segment["temperature"]
             if (type(temperature) not in (int, float)
                     or not 5 <= temperature <= 34 or temperature % 1):
-                raise ValueError("Expected reversible integer temperature 5–34°C")
+                raise ValueError("Expected reversible integer temperature 5-34°C")
             slots.append(BrtSlot(segment["start_minute"], int(temperature * 2)))
-        return replace(token, **{group: tuple(slots)})
+        return tuple(slots)
+
+    def decode_scope_plan(self, raw: object) -> BrtProgram:
+        """Validate all three complete normalized groups, never raw MQTT fields."""
+        if type(raw) is not dict or set(raw) != set(_GROUPS):
+            raise ValueError("Expected all three native program groups")
+        return BrtProgram(*(self._decode_group_plan(raw[group]) for group in _GROUPS))
+
+    def scope_plan(self, token: BrtProgram) -> dict[str, DayPlan]:
+        """Project the exact three group plans for explicit review and CAS."""
+        if type(token) is not BrtProgram:
+            raise ValueError("Expected validated complete program")
+        return {
+            group: [
+                {"start_minute": slot.start_minute, "temperature": float(slot.temperature_half_degrees // 2)}
+                for slot in getattr(token, group)
+            ]
+            for group in _GROUPS
+        }
+
+    def replace_group(self, token: BrtProgram, group: str, plan: object) -> BrtProgram:
+        """Create a new entire program from one explicit four-slot group edit."""
+        if type(token) is not BrtProgram or group not in _GROUPS:
+            raise ValueError("Expected complete four-slot group edit")
+        return replace(token, **{group: self._decode_group_plan(plan)})
 
     def week_plan(self, token: BrtProgram) -> dict[str, DayPlan]:
         """Project fixed shared groups without merging or dropping native slots."""

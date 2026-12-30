@@ -102,7 +102,8 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 record = self._directory.resolve_ieee(selection)
                 if (record and old_record and record.model_id == old_record.model_id
                         and record.profile_id == old_record.profile_id
-                        and record.contract_revision == old_record.contract_revision):
+                        and record.contract_revision == old_record.contract_revision
+                        and record.profile_fingerprint == old_record.profile_fingerprint):
                     return await self._create_device(record)
                 errors["base"] = "device_not_found"
         options = {
@@ -147,7 +148,8 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             record = directory.resolve_ieee(original.identity.ieee_address)
             if (record is None or record.model_id != original.model_id
                     or record.profile_id != original.profile_id
-                    or record.contract_revision != original.contract_revision):
+                    or record.contract_revision != original.contract_revision
+                    or record.profile_fingerprint != original.profile_fingerprint):
                 return self.async_abort(reason="device_not_found")
             return await self._create_device(record,
                 confirmed_policy=user_input.get(CONF_STATIC_REPORT_POLICY) is True)
@@ -200,6 +202,8 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                   CONF_AUTO_LOAD_CARD: auto_load,
                   **({"profile_id": record.profile_id, "contract_revision": record.contract_revision}
                      if record.profile_id else {}),
+                  **({"profile_fingerprint": record.profile_fingerprint}
+                     if record.profile_fingerprint is not None else {}),
                   **({CONF_STATIC_REPORT_POLICY: confirmed_policy is True}
                      if MODELS[record.model_id].direct_report_keys else {})},
         )

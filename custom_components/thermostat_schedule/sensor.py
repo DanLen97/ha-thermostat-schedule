@@ -18,6 +18,7 @@ from .identity import DeviceDirectory, DeviceIdentity, DeviceRecord
 from .const import DOMAIN, DEFAULT_MODEL, CONF_MODEL, CONF_BASE_TOPIC, CONF_FRIENDLY_NAME, CONF_IEEE_ADDRESS, CONF_STATIC_REPORT_POLICY
 from .schedule import DAYS, ScheduleState
 from .provenance import DirectReportPolicy
+from .scope import ProgramScope, SCOPE_ID, SCOPE_GROUPS
 
 SAVE_TIMEOUT = 30
 _LOGGER = logging.getLogger(__name__)
@@ -46,6 +47,8 @@ class ThermostatScheduleSensor(SensorEntity):
         if definition.profile_id is not None:
             identity_tuple = ("v2", entry.entry_id, self._identity.key, self._model_id,
                               definition.profile_id, definition.contract_revision)
+        if definition.scope_codec is not None:
+            identity_tuple = (*identity_tuple, data["profile_fingerprint"])
         self._device_identity = hashlib.sha256(json.dumps(identity_tuple).encode()).hexdigest()
         name = data[CONF_FRIENDLY_NAME]
         self._friendly_name = name
@@ -68,9 +71,11 @@ class ThermostatScheduleSensor(SensorEntity):
         self._save_operation = None
         self._pending_plan = None
         self._save_attempt: object | None = None
+        self._publish_in_flight: object | None = None
         self._cancel_timeout = None
         self._bridge_topic = f"{data[CONF_BASE_TOPIC]}/bridge/state"
-        self._schedule = ScheduleState(definition.adapter())
+        self._scope = ProgramScope() if definition.scope_codec is not None else None
+        self._schedule = ScheduleState(definition.adapter()) if definition.adapter is not None else None
         self._attr_unique_id = f"{self._identity.key}_native_schedule"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self._identity.key)}, name=name, manufacturer=definition.manufacturer, model=self._model_id,
@@ -80,7 +85,8 @@ class ThermostatScheduleSensor(SensorEntity):
 
     @property
     def native_value(self):
-        return "ready" if any(plan is not None for plan in self._schedule.week.values()) else None
+        week = self._scope.week if self._scope is not None else self._schedule.week
+        return "ready" if any(plan is not None for plan in week.values()) else None
 
     @property
     def available(self):
@@ -93,12 +99,28 @@ class ThermostatScheduleSensor(SensorEntity):
             **(super().capability_attributes or {}),
             "thermostat_schedule": True,
             "device_identity": self._device_identity,
-            "model": self._schedule.adapter.model,
-            "capabilities": self._schedule.adapter.capabilities,
+            "model": (self._scope.codec if self._scope is not None else self._schedule.adapter).model,
+            "capabilities": (self._scope.codec if self._scope is not None else self._schedule.adapter).capabilities,
+            **({"write_mode": "scope", "scope_id": SCOPE_ID,
+                "scope_groups": {key: list(days) for key, days in SCOPE_GROUPS.items()}}
+               if self._scope is not None else {}),
         }
 
     @property
     def extra_state_attributes(self):
+        if self._scope is not None:
+            return {
+                "week_schedule": self._scope.week,
+                "schedule_freshness": {day: ("reported" if self._scope.eligible else "cached")
+                    if self._scope.token is not None else "unknown" for day in DAYS},
+                "scope_program": self._scope.plan,
+                "scope_epoch": self._scope.epoch,
+                "scope_write_eligible": self._effective_scope_eligible(),
+                "write_eligible_days": [],
+                "save_operation": self._save_operation,
+                "identity_status": self._identity_status,
+                "report_policy_status": self._report_policy_status(),
+            }
         return {
             "week_schedule": dict(self._schedule.week),
             "schedule_freshness": dict(self._schedule.freshness),
@@ -116,17 +138,24 @@ class ThermostatScheduleSensor(SensorEntity):
             return "waiting_for_verified_bridge_policy"
         if not self._report_policy.cleared:
             return "waiting_for_schedule_free_telemetry"
+        if self._scope is not None:
+            return "ready" if self._effective_scope_eligible() else "waiting_for_fresh_program"
         if not self._effective_write_eligible_days():
             return "waiting_for_fresh_midnight_week"
         return "ready"
 
+    def _write_binding_ready(self):
+        return (self.available and self._identity_verified and self._binding_complete
+                and self._desired_record is not None and self._matches_profile(self._desired_record)
+                and (self._report_policy is None or (
+                    self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True and self._report_policy.ready)))
+
+    def _effective_scope_eligible(self):
+        return self._scope is not None and self._scope.eligible and self._write_binding_ready()
+
     def _effective_write_eligible_days(self):
         """Raw explicit reports may be insufficient for model-specific scope safety."""
-        if not (self.available and self._identity_verified and self._binding_complete
-                and self._desired_record is not None and self._matches_profile(self._desired_record)):
-            return set()
-        if self._report_policy is not None and (
-                self._entry.data.get(CONF_STATIC_REPORT_POLICY) is not True or not self._report_policy.ready):
+        if self._scope is not None or not self._write_binding_ready():
             return set()
         if self._profile.requires_midnight_week and any(
                 day not in self._write_eligible_days
@@ -140,6 +169,7 @@ class ThermostatScheduleSensor(SensorEntity):
         return (record.model_id == self._model_id
                 and record.profile_id == self._profile.profile_id
                 and record.contract_revision == self._profile.contract_revision
+                and (self._scope is None or record.profile_fingerprint == self._entry.data.get("profile_fingerprint"))
                 and self._profile.matches_config(self._entry.data))
 
     @callback
@@ -154,11 +184,15 @@ class ThermostatScheduleSensor(SensorEntity):
         self._save_attempt = None
         self._publish_succeeded = False
         self._matching_report = False
+        scope_field = "scope_id" if self._scope is not None else "day"
         self._save_operation = {
             "request_id": self._save_operation["request_id"],
-            "day": self._save_operation["day"],
+            scope_field: self._save_operation[scope_field],
             "status": status,
         }
+        if status == "error" and self._scope is not None:
+            self._report_policy.reset()
+            self._scope.invalidate()
         if error:
             self._save_operation["error"] = error
         if evidence:
@@ -169,12 +203,17 @@ class ThermostatScheduleSensor(SensorEntity):
     def _invalidate_write_baselines(self):
         """Keep last-known display values, but require new non-retained day evidence."""
         self._write_eligible_days.clear()
+        if self._scope is not None:
+            self._scope.invalidate()
+            return
         for day, plan in self._schedule.week.items():
             if plan is not None:
                 self._schedule.freshness[day] = "cached"
 
     async def async_save_day(self, day, segments, expected, request_id, expected_device_identity, expected_copy_sources):
         """Validate known baseline and identity; send exactly one changed day."""
+        if self._scope is not None:
+            raise ServiceValidationError("This device requires an explicit complete program save")
         if expected_device_identity != self._device_identity:
             raise ServiceValidationError("Thermostat device identity changed; reload the card and review the schedule")
         if (not self.available or not self._identity_verified or not self._binding_complete
@@ -219,12 +258,34 @@ class ThermostatScheduleSensor(SensorEntity):
                     or self._schedule.week[source_day] != source_baseline):
                 raise ServiceValidationError("Copied schedule source changed or is not fresh; review the target draft")
 
+        await self._async_publish_plan(target, payload, request_id, "day", day)
+
+    async def async_save_scope(self, scope_id, epoch, expected, desired, request_id, expected_device_identity):
+        """Validate explicit full-scope review, then publish exactly one atomic program."""
+        if self._scope is None or scope_id != SCOPE_ID:
+            raise ServiceValidationError("This device does not support the requested program scope")
+        if expected_device_identity != self._device_identity:
+            raise ServiceValidationError("Thermostat device identity changed; review the schedule")
+        if not self._effective_scope_eligible() or not mqtt.is_connected(self.hass):
+            raise ServiceValidationError("Wait for a complete eligible program report")
+        if self._pending_plan is not None or self._publish_in_flight is not None:
+            raise ServiceValidationError("A schedule save is already pending")
+        if self._save_operation and self._save_operation["request_id"] == request_id:
+            raise ServiceValidationError("Duplicate schedule save request")
+        try:
+            target, payload = self._scope.prepare(epoch, expected, desired)
+        except ValueError as exc:
+            raise ServiceValidationError(str(exc)) from exc
+        await self._async_publish_plan(target, payload, request_id, "scope_id", SCOPE_ID)
+
+    async def _async_publish_plan(self, target, payload, request_id, field, scope_name):
         self._pending_plan = target
         attempt = object()
+        self._publish_in_flight = attempt
         self._save_attempt = attempt
         self._publish_succeeded = False
         self._matching_report = False
-        self._save_operation = {"request_id": request_id, "day": day, "status": "pending"}
+        self._save_operation = {"request_id": request_id, field: scope_name, "status": "pending"}
         self.async_write_ha_state()
 
         @callback
@@ -244,12 +305,17 @@ class ThermostatScheduleSensor(SensorEntity):
             if isinstance(exc, asyncio.CancelledError):
                 raise
             raise HomeAssistantError("MQTT schedule publish failed") from exc
+        finally:
+            if self._publish_in_flight is attempt:
+                self._publish_in_flight = None
         # A report can arrive before async_publish resolves. Accept it only
         # after transport success, and only while this same operation is pending.
         if self._save_attempt is attempt:
             self._publish_succeeded = True
-            if (self._matching_report and self._schedule.week[day] == self._pending_plan
-                    and self.available and self._identity_verified):
+            matching = (self._effective_scope_eligible() and self._scope.token == self._pending_plan
+                        if self._scope is not None else
+                        self._schedule.week[scope_name] == self._pending_plan)
+            if (self._matching_report and matching and self.available and self._identity_verified):
                 self._finish_save("confirmed", evidence="mqtt_report")
 
     @callback
@@ -265,8 +331,30 @@ class ThermostatScheduleSensor(SensorEntity):
         try:
             payload = json.loads(message.payload)
         except (ValueError, TypeError):
-            return
+            payload = None
         if not isinstance(payload, dict):
+            if self._scope is not None:
+                self._report_policy.reset()
+                self._scope.invalidate()
+                self._finish_save("error", error="Invalid program report")
+                self.async_write_ha_state()
+            return
+        if self._scope is not None:
+            direct = self._report_policy.observe_message(payload, message.retain,
+                self.available and self._identity_verified and self._binding_complete
+                and self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True)
+            self._scope.observe(payload, direct=direct)
+            if self._scope.codec is not None and self._profile.direct_report_keys.intersection(payload):
+                if not self._scope.eligible:
+                    self._report_policy.reset()
+                if self._pending_plan is not None:
+                    if not self._effective_scope_eligible() or self._scope.token != self._pending_plan:
+                        self._finish_save("error", error="Complete eligible program report did not match the request")
+                    else:
+                        self._matching_report = True
+                        if self._publish_succeeded:
+                            self._finish_save("confirmed", evidence="mqtt_report")
+            self.async_write_ha_state()
             return
         updates = self._schedule.adapter.decode_report(payload)
         eligible_before = bool(self._effective_write_eligible_days())
@@ -340,7 +428,10 @@ class ThermostatScheduleSensor(SensorEntity):
                 self._report_policy.reset(forget_config=record is None)
             self._invalidate_write_baselines()
             if clear_schedule:
-                self._schedule = ScheduleState(self._schedule.adapter)
+                if self._scope is not None:
+                    self._scope.invalidate(clear=True)
+                else:
+                    self._schedule = ScheduleState(self._schedule.adapter)
             self._finish_save("error", error=error)
 
         if record == self._desired_record:
