@@ -441,3 +441,46 @@ async def test_provenance_confirmation_rechecks_exact_fingerprint(hass, mqtt_moc
         finally:
             assert await hass.config_entries.async_unload(entry.entry_id)
     mqtt_mock.async_publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_failed_scope_cannot_overlap_a_still_active_transport(hass, mqtt_mock, brt_sensor, hass_admin_user):
+    import asyncio
+    _, entity_id = brt_sensor
+    await establish(hass)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def delayed(*args, **kwargs):
+        entered.set()
+        await release.wait()
+
+    mqtt_mock.async_publish.side_effect = delayed
+    task = asyncio.create_task(hass.services.async_call(DOMAIN, "save_scope", save_data(hass, entity_id),
+        blocking=True, context=Context(user_id=hass_admin_user.id)))
+    await entered.wait()
+    await deliver(hass, NAME, {"programming_mode": TARGET.rsplit("  ", 1)[0]})
+    assert attrs(hass, entity_id)["save_operation"]["status"] == "error"
+    await establish(hass)
+    assert attrs(hass, entity_id)["scope_write_eligible"] is True
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user, request_id="second")
+    mqtt_mock.async_publish.assert_called_once()
+    release.set()
+    await task
+    await hass.async_block_till_done()
+    assert attrs(hass, entity_id)["save_operation"]["status"] == "error"
+    mqtt_mock.async_publish.side_effect = None
+    await save(hass, entity_id, hass_admin_user, request_id="explicit-new-review")
+    assert attrs(hass, entity_id)["save_operation"]["request_id"] == "explicit-new-review"
+    assert mqtt_mock.async_publish.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_full_scope_baseline_cas_checks_redundant_slots_even_with_current_epoch(hass, mqtt_mock, brt_sensor, hass_admin_user):
+    _, entity_id = brt_sensor
+    await establish(hass)
+    first = save_data(hass, entity_id)
+    await deliver(hass, NAME, {"programming_mode": PROGRAM.replace("09:15/21°C", "09:16/21°C")})
+    with pytest.raises(HomeAssistantError):
+        await save(hass, entity_id, hass_admin_user, expected=first["expected"])
+    mqtt_mock.async_publish.assert_not_called()
