@@ -7,7 +7,7 @@
 
 **Edit your thermostat's native weekly heating schedule, right in Home Assistant.**
 
-A compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest thermostats. Drag temperature steps and time boundaries, edit exact values, or copy a day's plan across the week.
+A compact Zigbee2MQTT schedule editor for [supported thermostats](#supported-devices). Drag temperature steps and time boundaries, edit exact values, or copy a day's plan across the week.
 
 <!-- ha-marketplace:exclude-start -->
 [![Open repository in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
@@ -62,12 +62,6 @@ Home Assistant 2026.11+ · [Older versions: open in HACS](https://my.home-assist
 
 Screenshots are real card renders using example schedules and a simulated clock, not household data. They follow GitHub's light or dark theme.
 
-## Supported devices
-
-- **SONOFF TRVZB**
-- **Lidl Silvercrest 368308_2010 (TS0601)**
-
-Other thermostats are not supported yet. The thermostat continues running its own weekly schedule in native schedule/auto mode. Saving does not change its operating mode or current setpoint.
 
 ## Installation
 
@@ -77,7 +71,7 @@ Other thermostats are not supported yet. The thermostat continues running its ow
 - Zigbee2MQTT running with a supported thermostat already paired.
 - Home Assistant's MQTT integration connected to the same broker.
 
-The dashboard card is included with the integration. No separate card download is needed.
+The dashboard card is included with the integration. No separate card download is needed. Check [supported devices](#supported-devices), especially the additional requirements for Bosch.
 
 <!-- ha-marketplace:exclude-start -->
 ### 1. Install the integration
@@ -101,7 +95,7 @@ If the desired beta version is not shown, see [version selection](docs/technical
 1. After installation, click the button or search for **Thermostat Schedule** in **Settings > Devices & services > Add integration**.
 2. Leave the base topic as `zigbee2mqtt` unless you use a custom value. Leave the device field empty to find your thermostats.
 3. On Home Assistant 2026.11+, the first setup offers **Load the dashboard card automatically** (off by default). Enable it only for a new installation with no existing resource for this card (including YAML or extra frontend modules). If unsure, leave it off and use step 3.
-4. Select your thermostat and finish setup. Repeat for each thermostat. For automatic loading the choice is shared by all configured devices.
+4. Select your thermostat and finish setup. Repeat for each thermostat. For automatic loading the choice is shared by all configured devices. Bosch BTH-RA starts read-only; follow its [guarded setup guide](docs/guarded-bosch-setup.md) before enabling writes.
 
 Refresh Home Assistant in your browser or app.
 
@@ -139,7 +133,19 @@ That's it! Home Assistant does not create dashboard cards automatically.
 - Changes stay local until you click **Save**. Use **Discard** to cancel.
 - Optional title, model, legend, weekday previews and quick selection can be enabled in the card settings.
 
-**Test carefully:** compare all seven days to your current thermostat schedules and keep a backup before editing. A confirmed save means a matching Zigbee2MQTT report, not independent proof of physical device storage. Both supported models have owner-reported successful saves; full independent device testing is still pending. If a day is unknown or saving is blocked, do not force a write.
+**Test carefully:** compare all seven days to your current thermostat schedules and keep a backup before editing. A confirmed save means a matching Zigbee2MQTT report, not independent proof of physical device storage. SONOFF TRVZB and Lidl Silvercrest 368308_2010 have owner-reported successful saves; Bosch has automated tests only. Full independent device testing remains pending. If a day is unknown or saving is blocked, do not force a write.
+
+## Supported devices
+
+| Zigbee2MQTT model | Verification | Notes |
+| --- | --- | --- |
+| **SONOFF TRVZB** | Tested by a thermostat owner (edit and save) | Standard setup |
+| **Lidl Silvercrest 368308_2010 (TS0601)** | Tested by a thermostat owner (edit and save) | Standard setup |
+| **Bosch BTH-RA** | Automated tests only; no physical hardware test | Conditional, read-only by default. [Advanced setup required](docs/guarded-bosch-setup.md). |
+
+Bosch support is a development-branch implementation for Zigbee2MQTT 2.14.4 with converter 26.139.0, exact raw models `RBSH-TRV0-ZB-EU` / `RBSH-TRV1-ZB-EU` and explicitly midnight-aligned schedules on all seven days. It does not cover every Bosch thermostat or every native schedule.
+
+Independent physical storage, restoration and operation without Home Assistant are still unverified even for the first two models. The thermostat executes its own native schedule; the integration never changes the operating mode or current setpoint. Other models are not supported yet; see the [complete pinned research matrix](docs/research/zigbee2mqtt-support-matrix.md).
 
 ## Help and documentation
 

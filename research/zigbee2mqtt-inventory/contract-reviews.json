@@ -81,8 +81,8 @@
     ]
   ],
   "AVATTO::ZWT100": [
-    "conditional_grouped_mapping_unresolved",
-    "Full 24-field/32-byte program, preserve both raw banks and grouping; calendar mapping, midnight/carry and actual report semantics unresolved.",
+    "blocked_grouped_mapping_unresolved",
+    "Complete 24-field/32-byte program is feasible, but exact fingerprint-specific calendar mapping and fresh native report provenance remain unresolved. No optimistic echo or missing defaults.",
     "grouped-schedule-audit.md"
   ],
   "Alecto::SMART-HEAT10": [
@@ -533,14 +533,25 @@
     ]
   ],
   "Moes::BHT-002": [
-    "conditional_atomic_full_week",
-    "Exact 36 fields for weekdays/Sat/Sun; strict four distinct starts from midnight per group, whole raw program CAS, one full DP101, no cache defaults.",
-    "grouped-schedule-audit.md"
+    "blocked_cache_dependency",
+    "Complete explicit 36-field BHT setter returns no command when meta.state.program is absent; mandatory per-device filtered_cache removes program. Pinned fake entity: empty cache zero commands; populated cache one DP101/36 bytes. Do not weaken guard; upstream cache-independent setter required.",
+    "grouped-schedule-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L4813-L4827",
+      "https://github.com/Koenkk/zigbee2mqtt/blob/11eb3b11ecf942e1668ffefa250dc039734e30c6/lib/state.ts#L115-L125",
+      "https://github.com/Koenkk/zigbee2mqtt/blob/11eb3b11ecf942e1668ffefa250dc039734e30c6/lib/extension/publish.ts#L220-L225"
+    ]
   ],
   "Moes::BRT-100-TRV": [
     "conditional_integer_only_full_week",
-    "Twelve slots grouped 4+4+4; converter truncates fractional temperatures, restrict only fully reversible integer baselines with explicit full-week CAS.",
-    "grouped-schedule-audit.md"
+    "Actual pinned fake-entity DP101 36-byte roundtrip succeeded only for twelve integer 5-34 C slots (half-degree truncates); no cache dependency. Require four distinct midnight starts/group, exact full-scope CAS and fresh matching complete report; #21 candidate, not runtime support.",
+    "grouped-schedule-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L2037-L2048",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L4970-L4992"
+    ]
   ],
   "Moes::ZHT-002": [
     "blocked_unexposed_bytes",
@@ -1198,9 +1209,14 @@
     ]
   ],
   "Tuya::TS0601_thermostat": [
-    "conditional_atomic_bank",
-    "Exact six-start integer bank; require midnight, fresh full raw affected bank and observed grouping CAS. Never write week/mode.",
-    "grouped-schedule-audit.md"
+    "blocked_unexposed_hour_flag",
+    "Separate bank codec round-trips six integer slots but report masks an undocumented hour bit 7; synthetic report loses it completely and setter cannot preserve it. Exact calendar/fresh grouping evidence also required.",
+    "grouped-schedule-audit.md",
+    null,
+    [
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L2395-L2418",
+      "https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/lib/legacy.ts#L5628-L5655"
+    ]
   ],
   "Tuya::TS0601_thermostat_1": [
     "blocked_missing_boundary_and_padding_semantics",

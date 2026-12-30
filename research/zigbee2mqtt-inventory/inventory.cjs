@@ -151,6 +151,13 @@ function onlyPublicStatus(base, entry) {
   if(base.model==="TS0601_thermostat_4")return {status:"blocked_conflicting_contract",physical:"not_tested",contract:"pinned documentation suggests six entries/5–45°C, default converter expects four entries/5–35°C scale 10; do not implement from names"};
   return null;
 }
+function implementationStatus(base, entry) {
+  if(entry.model==="TRVZB"&&base.model==="TRVZB"||entry.model==="368308_2010"&&base.model==="368308_2010")
+    return "existing_implemented_owner_reported";
+  if(entry.model==="BTH-RA"&&base.model==="BTH-RA"&&base.vendor==="Bosch")
+    return "conditional_implemented_development_branch";
+  return "not_implemented";
+}
 function nativeContract(base) {
   const unknown={read_report_shape:null,write_payload:null,time_grid_minutes:null,temperature_range_c:null,temperature_step_c:null,max_transitions:null,weekday_grouping:null,confirmation:null,error_semantics:null};
   const common={weekday_grouping:"independent day",temperature_step_c:0.5,confirmation:"integration requires matching non-retained normalized report after successful publish; physical persistence not proven",hardware_scope:"owner-reported save; independent storage/restoration/native execution pending"};
@@ -169,6 +176,17 @@ function nativeContract(base) {
     error_semantics:"converter rounds/clamps fields and can fall back to defaults/cache when omitted; adapter requires complete validated payload and rejects malformed/partial reports",
     adapter_policy:"first valid midnight endpoint ends active day; padding equal temperatures into strictly increasing positive intervals is adapter policy, not converter/hardware guarantee",
     sources:[sourceLink+"src/devices/lidl.ts#L579-L604",sourceLink+"src/lib/legacy.ts#L1733-L1755",sourceLink+"src/lib/legacy.ts#L4526-L4580"]
+  };
+  if(base.model==="BTH-RA")return {...unknown,
+    weekday_grouping:"independent day only within all-seven-explicit-midnight subset",
+    read_report_shape:"weekly_schedule_<weekday>: space-separated HH:mm/temperature start-time string",
+    write_payload:"only selected weekly_schedule_<weekday> property/string; integration never issues /get",
+    time_grid_minutes:1,temperature_range_c:[5,30],temperature_step_c:0.1,max_transitions:10,
+    confirmation:"matching eligible non-retained report after publish under verified static policy; physical persistence not proven",
+    error_semantics:"missing/malformed/ambiguous or non-midnight day, stale/ineligible report, policy loss, unresolved identity/availability/conflict block writing",
+    adapter_policy:"exact raw model IDs; Z2M 2.14.4/ZHC 26.139.0, owner attestation, per-device literal filtered_cache seven day keys, no optimistic or retained state, schedule-free telemetry barrier and seven fresh separate valid day reports",
+    hardware_scope:"automated tests only; no physical Bosch test",
+    sources:[sourceLink+"src/devices/bosch.ts#L697",sourceLink+"src/lib/bosch.ts#L4230-L4500","https://github.com/Koenkk/zigbee2mqtt/tree/11eb3b11ecf942e1668ffefa250dc039734e30c6"]
   };
   if(base.model==="TS0601_thermostat_4")return {...unknown,
     error_semantics:"Blocked: six-transition documentation example and climate 5–45°C conflict with default four-entry 5–35°C scale-10 converter; no inferred adapter contract.",
@@ -196,7 +214,7 @@ async function writeMatrix(rows,summary){
   const header=[
     "# Zigbee2MQTT native schedule inventory",
     "",
-    "This is a pinned research matrix, not a supported-device list. At project baseline 67be360 only the two existing adapters were implemented; candidate models must pass source/contract review and synthetic adapter + HA MQTT tests before support is claimed. No physical hardware tests were performed for new models. See the [README](../../README.md) for the current implemented support list.",
+    "This is a pinned research matrix with a separate development-branch implementation overlay, not an unrestricted supported-device list. At research baseline 67be360 only the two original adapters were implemented; initial screening counts remain unchanged. Bosch BTH-RA is now a conditional development-branch implementation, automated tests only, read-only by default. No physical hardware tests were performed for new models. See the [README](../../README.md) and [guarded Bosch setup](../guarded-bosch-setup.md) for current implemented support and its restrictions.",
     "",
     "## Evidence scope and status",
     "",
@@ -209,22 +227,22 @@ async function writeMatrix(rows,summary){
     "- "+summary.status_counts.blocked_conflicting_contract+" known conflicting contract, "+summary.status_counts.excluded_flag_only+" non-contract-only signals, "+summary.status_counts.no_detected_native_schedule+" with no native schedule signal detected by the main screening rules (not proof of absent functionality).",
     "- "+summary.status_counts.existing_supported+" existing supported entries. Both have owner-reported edits and saves; independent readback/storage, restoration and operation without Home Assistant remain pending.",
     "",
-    "[Machine-readable JSON](zigbee2mqtt-inventory.json) includes exposure paths, access bits, exact definition-model and public upstream fingerprint IDs, model source line links, pin/content hashes, note references, explicit missing evidence, and every marketed alias. [CSV](zigbee2mqtt-inventory.csv) is a compact filterable index of all "+summary.climate_marketed_entries+" entries. The JSON canonical base-definition index groups aliases without treating them as interchangeable. Audit outcomes identify a researched transport/schema contract, not implementation status or a hardware test. [Independent day audit](daily-schedule-profiles.json), [grouped/banked audit](grouped-schedule-audit.md), [residual contract audit](residual-contract-audit.md) and [non-contract signal audit](noncontract-signal-audit.md) provide the detailed evidence. Bosch BTH-RA ([#19](https://github.com/DanLen97/ha-thermostat-schedule/issues/19)) and Moes BHT-002/BHT-006 ([#20](https://github.com/DanLen97/ha-thermostat-schedule/issues/20)) are conditional implementation candidates only; they are not new supported models in this inventory. Fingerprinted white labels can have distinct runtime model identities; verify Zigbee2MQTT resolution and every fingerprint before acceptance. Ordinary alias display names are not automatically runtime definition IDs.",
+    "[Machine-readable JSON](zigbee2mqtt-inventory.json) includes exposure paths, access bits, exact definition-model and public upstream fingerprint IDs, model source line links, pin/content hashes, note references, explicit missing evidence, and every marketed alias. [CSV](zigbee2mqtt-inventory.csv) is a compact filterable index of all "+summary.climate_marketed_entries+" entries. The JSON canonical base-definition index groups aliases without treating them as interchangeable. Audit outcomes identify a researched transport/schema contract, not implementation status or a hardware test. [Independent day audit](daily-schedule-profiles.json), [grouped/banked audit](grouped-schedule-audit.md), [residual contract audit](residual-contract-audit.md) and [non-contract signal audit](noncontract-signal-audit.md) provide the detailed evidence. Bosch BTH-RA ([#19](https://github.com/DanLen97/ha-thermostat-schedule/issues/19)) is conditionally implemented on the development branch, not physically tested. Moes BHT-002/BHT-006 ([#20](https://github.com/DanLen97/ha-thermostat-schedule/issues/20)) is blocked by the cache-dependent setter; Moes BRT-100-TRV ([#21](https://github.com/DanLen97/ha-thermostat-schedule/issues/21)) remains an unimplemented atomic-scope candidate. Remaining grouped/whole-week profiles are not supported. Fingerprinted white labels can have distinct runtime model identities; verify Zigbee2MQTT resolution and every fingerprint before acceptance. Ordinary alias display names are not automatically runtime definition IDs.",
     "",
-    "## Existing supported devices",
+    "## Implemented profiles (development branch)",
     "",
     "| Model | Evidence | Hardware status |",
     "| --- | --- | --- |",
-    ...rows.filter(r=>r.status==="existing_supported").map(r=>markdownTableRow(["["+r.vendor+" "+r.marketed_model+"]("+r.documentation+")","[Pinned converter]("+r.source_model_links[0]+"); existing adapter and fixture/MQTT tests","Owner-reported edit and save; full independent acceptance pending"])),
+    ...rows.filter(r=>r.implementation_status!=="not_implemented").map(r=>markdownTableRow(["["+r.vendor+" "+r.marketed_model+"]("+r.documentation+")","[Pinned converter]("+r.source_model_links[0]+"); "+(r.implementation_status==="conditional_implemented_development_branch"?"conditional on [guarded setup](../guarded-bosch-setup.md), automated tests":"existing adapter and fixture/MQTT tests"),r.physical==="not_tested"?"No physical hardware test":"Owner-reported edit and save; full independent acceptance pending"])),
     "",
     "## Candidate base definitions (not supported)",
     "",
-    "One line per candidate base model; marketed aliases and fingerprint variants are grouped in JSON/CSV. Family hints are non-exclusive and describe the *search evidence*, not a verified shared codec. Manual audit results are separate from discovery status: conditional contracts are not implemented or hardware-tested, and blocked/unsupported rows are not supported. "+summary.pending_candidate_base_definitions+" candidate base definitions remain without a detailed manual contract review in this artifact. See the JSON remaining_audit_by_source index for exact IDs.",
+    "One line per candidate base model; marketed aliases and fingerprint variants are grouped in JSON/CSV. Family hints are non-exclusive and describe the *search evidence*, not a verified shared codec. Manual audit results are separate from discovery status: remaining conditional contracts are not implemented or hardware-tested, and blocked/unsupported rows are not supported. The original screening includes BTH-RA; its implementation is listed separately above and does not change the pinned screening counts. "+summary.pending_candidate_base_definitions+" candidate base definitions remain without a detailed manual contract review in this artifact. See the JSON remaining_audit_by_source index for exact IDs.",
     "",
     "| Base model | Candidate entries | Family evidence | Next verification / blocker |",
     "| --- | ---: | --- | --- |"
   ];
-  const candidates=rows.filter(r=>r.status==="candidate_unverified"||r.status==="blocked_conflicting_contract"||r.status==="unknown_dynamic_exposes");
+  const candidates=rows.filter(r=>r.implementation_status==="not_implemented"&&(r.status==="candidate_unverified"||r.status==="blocked_conflicting_contract"||r.status==="unknown_dynamic_exposes"));
   for(const id of sorted(candidates.map(r=>r.identity?.base_definition_id||r.vendor+"::"+r.marketed_model))){
     const group=candidates.filter(r=>(r.identity?.base_definition_id||r.vendor+"::"+r.marketed_model)===id);
     const r=group.find(x=>x.identity?.kind==="base_definition")||group[0];
@@ -303,11 +321,11 @@ async function main(){
     const identity={base_definition_id:base.vendor+"::"+base.model,base_definition_model:base.model,base_vendor:base.vendor,kind,zigbee_model:sorted(base.zigbeeModel||[]),base_fingerprints:cleanFingerprint(base.fingerprint),white_label_fingerprints:cleanFingerprint(alias?.fingerprint),white_label_of:alias?.whiteLabelOf||null};
     const sourceUrl=file?sourceLink+"src/devices/"+file:null;
     rows.push({...common,identity,source:sourceUrl,source_model_lines:modelLines,source_model_links:modelLines.map(line=>sourceUrl+"#L"+line),source_nearby_lexical_hints:nearbySourceHints(lines,modelLines),source_sha256:source?sha256(source):null,
-      family:hints.family,status,physical:override?.physical||"not_tested",schedule_evidence:fields,
+      family:hints.family,status,implementation_status:implementationStatus(base,entry),physical:override?.physical||"not_tested",schedule_evidence:fields,
       converter_evidence:conv,property_hints:hints.keys,concrete_property_hints:hints.names,expose_error:exposureError,
       contract_note:override?.contract||null,review_reason:reviewReason(status,hints,fields,conv,notes),contract_review:reviews[identity.base_definition_id]?{status:reviews[identity.base_definition_id][0],reason:reviews[identity.base_definition_id][1],audit:reviews[identity.base_definition_id][2],native:reviews[identity.base_definition_id][3]||null,source_links:reviews[identity.base_definition_id][4]||[],additional_audits:reviews[identity.base_definition_id][5]||[]}:null,
       native_contract:nativeContract(base),
-      missing:override?.status==="existing_supported"?["independent physical storage/restoration/native execution"]:["audited exact report/write payloads, limits, grouping, confirmation and error semantics","synthetic adapter and MQTT fixtures","physical hardware validation"]
+      missing:implementationStatus(base,entry)==="conditional_implemented_development_branch"?["physical hardware validation, independent storage/restoration/native execution","other bridge/converter releases unverified"]:override?.status==="existing_supported"?["independent physical storage/restoration/native execution"]:["audited exact report/write payloads, limits, grouping, confirmation and error semantics","synthetic adapter and MQTT fixtures","physical hardware validation"]
     });
   }
   rows.sort((a,b)=>alphabetical(a.vendor+"\0"+a.marketed_model+"\0"+a.documentation_model,b.vendor+"\0"+b.marketed_model+"\0"+b.documentation_model));
@@ -317,13 +335,13 @@ async function main(){
   const families=Object.fromEntries(sorted(rows.flatMap(r=>r.family)).map(s=>[s,rows.filter(r=>r.family.includes(s)).length]));
   const identity_counts=Object.fromEntries(sorted(rows.map(r=>r.identity?.kind||"unknown")).map(k=>[k,rows.filter(r=>(r.identity?.kind||"unknown")===k).length]));
   const summary={catalogue_total:all.length,identity_counts,climate_marketed_entries:rows.length,documentation_pages:new Set(rows.map(r=>r.documentation_model)).size,unique_base_models:new Set(rows.map(r=>r.identity?.base_definition_model).filter(Boolean)).size,unique_base_definitions:new Set(rows.map(r=>r.identity&&r.identity.base_vendor+"\0"+r.identity.base_definition_model+"\0"+r.source).filter(Boolean)).size,mapped_entries:rows.filter(r=>r.identity).length,status_counts:counts,status_unique_base_definitions:Object.fromEntries(Object.keys(counts).map(s=>[s,new Set(rows.filter(r=>r.status===s).map(r=>r.identity?.base_definition_id).filter(Boolean)).size])),family_hints_nonexclusive:families};
-  const base_definitions=Object.fromEntries(sorted(rows.map(r=>r.identity?.base_definition_id).filter(Boolean)).map(id=>[id,rows.filter(r=>r.identity?.base_definition_id===id).map(r=>({vendor:r.vendor,marketed_model:r.marketed_model,documentation_model:r.documentation_model,kind:r.identity.kind,status:r.status}))]));
-  summary.reviewed_base_definitions=Object.keys(reviews).length;summary.pending_candidate_base_definitions=new Set(Object.values(remaining).flat()).size;
+  const base_definitions=Object.fromEntries(sorted(rows.map(r=>r.identity?.base_definition_id).filter(Boolean)).map(id=>[id,rows.filter(r=>r.identity?.base_definition_id===id).map(r=>({vendor:r.vendor,marketed_model:r.marketed_model,documentation_model:r.documentation_model,kind:r.identity.kind,status:r.status,implementation_status:r.implementation_status}))]));
+  summary.implementation_status_counts=Object.fromEntries(sorted(rows.map(r=>r.implementation_status||"not_implemented")).map(s=>[s,rows.filter(r=>(r.implementation_status||"not_implemented")===s).length]));summary.reviewed_base_definitions=Object.keys(reviews).length;summary.pending_candidate_base_definitions=new Set(Object.values(remaining).flat()).size;
   const artifact={pins:{documentation_commit:DOC,converter_version:VERSION,converter_commit:CONVERTER,catalogue_sha256:sha256(catalogue),upstream_package_sha256:sha256(upstream)},summary,base_definitions,remaining_audit_by_source:remaining,entries:rows};
   await fs.writeFile(path.join(out,"zigbee2mqtt-inventory.json"),JSON.stringify(artifact,null,2)+"\n");
   const csvEscape=x=>'"'+String(x??"").replaceAll('"','""')+'"';
-  const columns=["vendor","marketed_model","documentation_model","base_model","identity_kind","status","physical","family_hints","schedule_properties","source","documentation","note_lines","review_reason","contract_review_status","contract_review_reason","contract_review_audit"];
-  const csv=[columns.map(csvEscape).join(","),...rows.map(r=>[r.vendor,r.marketed_model,r.documentation_model,r.identity?.base_definition_model,r.identity?.kind,r.status,r.physical,r.family.join(";"),(r.concrete_property_hints||[]).join(";"),r.source,r.documentation,r.notes.map(n=>n.line).join(";"),r.review_reason,r.contract_review?.status,r.contract_review?.reason,r.contract_review?.audit].map(csvEscape).join(","))].join("\n")+"\n";
+  const columns=["vendor","marketed_model","documentation_model","base_model","identity_kind","status","implementation_status","physical","family_hints","schedule_properties","source","documentation","note_lines","review_reason","contract_review_status","contract_review_reason","contract_review_audit"];
+  const csv=[columns.map(csvEscape).join(","),...rows.map(r=>[r.vendor,r.marketed_model,r.documentation_model,r.identity?.base_definition_model,r.identity?.kind,r.status,r.implementation_status,r.physical,r.family.join(";"),(r.concrete_property_hints||[]).join(";"),r.source,r.documentation,r.notes.map(n=>n.line).join(";"),r.review_reason,r.contract_review?.status,r.contract_review?.reason,r.contract_review?.audit].map(csvEscape).join(","))].join("\n")+"\n";
   await fs.writeFile(path.join(out,"zigbee2mqtt-inventory.csv"),csv);
   await writeMatrix(rows,summary);
   console.log(JSON.stringify(summary,null,2));
