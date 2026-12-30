@@ -1,10 +1,16 @@
 {
   "domain": "thermostat_schedule",
   "name": "Native Heating Schedule",
+  "categories": [
+    "climate.thermostats_heating"
+  ],
   "codeowners": [
     "@DanLen97"
   ],
   "config_flow": true,
+  "connectivity": [
+    "mqtt"
+  ],
   "dependencies": [
     "frontend",
     "http",

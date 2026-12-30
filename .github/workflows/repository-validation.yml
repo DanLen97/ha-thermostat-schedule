@@ -1,8 +1,12 @@
 name: Validate Home Assistant and HACS metadata
 
-# Run before release. HACS repository-level checks require the public repository,
+# Validate continuously and before release. HACS repository-level checks require the public repository,
 # topics, license and brand assets; do not skip them to claim release readiness.
 on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '0 0 * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -29,3 +33,4 @@ jobs:
         uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
         with:
           category: integration
+          comment: false

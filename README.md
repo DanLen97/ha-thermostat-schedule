@@ -7,9 +7,9 @@
 [![CI status](https://github.com/DanLen97/ha-thermostat-schedule/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/DanLen97/ha-thermostat-schedule/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-2a8f85)](LICENSE)
 
-**Edit your thermostat's native weekly heating schedule, right in Home Assistant.**
+**Edit native weekly heating schedules for Zigbee2MQTT radiator thermostats in Home Assistant.**
 
-Native Heating Schedule is a compact Zigbee2MQTT schedule editor for SONOFF TRVZB and Lidl Silvercrest thermostats. Drag temperature steps and time boundaries, edit exact values, or copy a day's plan across the week.
+Native Heating Schedule is a compact dashboard card for SONOFF TRVZB and Lidl Silvercrest thermostats. Drag time and temperature handles, enter exact values, or copy a day's plan across the week.
 
 <!-- ha-marketplace:exclude-start -->
 [![Open repository in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
@@ -20,22 +20,22 @@ Home Assistant 2026.11+ · [Older versions: open in HACS](https://my.home-assist
 <table align="center">
   <thead>
     <tr>
-      <th align="center">Compact editor (default)</th>
-      <th align="center">Expanded view</th>
+      <th align="center">Drag temperature · compact editor</th>
+      <th align="center">Drag time · expanded view</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td align="center" valign="top"><a href="images/card-compact.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-compact-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-compact.png"><img src="images/card-compact.png" alt="Compact Native Heating Schedule card with day navigation chips, daily temperature graph and Copy day action" width="360"></picture></a></td>
-      <td align="center" valign="top"><a href="images/card-expanded.png"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-expanded-dark.png"><source media="(prefers-color-scheme: light)" srcset="images/card-expanded.png"><img src="images/card-expanded.png" alt="Expanded Native Heating Schedule card with optional title, model, legend and weekday graph previews" width="360"></picture></a></td>
+      <td align="center" valign="top"><a href="images/card-temperature-drag.gif"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-temperature-drag-dark.gif"><source media="(prefers-color-scheme: light)" srcset="images/card-temperature-drag.gif"><img src="images/card-temperature-drag.gif" alt="Animated compact schedule editor showing a temperature handle dragged vertically to raise a selected interval, with the exact temperature input updating" width="360"></picture></a></td>
+      <td align="center" valign="top"><a href="images/card-time-drag.gif"><picture><source media="(prefers-color-scheme: dark)" srcset="images/card-time-drag-dark.gif"><source media="(prefers-color-scheme: light)" srcset="images/card-time-drag.gif"><img src="images/card-time-drag.gif" alt="Animated expanded schedule editor showing a time boundary dragged horizontally to change the start of an interval, with the exact time input updating" width="360"></picture></a></td>
     </tr>
   </tbody>
 </table>
 
 <p align="center">
-  <a href="#installation"><strong>Install</strong></a> ·
+  <a href="#installation"><strong>Setup</strong></a> ·
   <a href="#supported-devices">Supported devices</a> ·
-  <a href="#4-add-the-dashboard-card">Configure the card</a>
+  <a href="#add-the-dashboard-card">Configure the card</a>
 </p>
 
 <details>
@@ -62,52 +62,52 @@ Home Assistant 2026.11+ · [Older versions: open in HACS](https://my.home-assist
 
 </details>
 
-Screenshots are real card renders using example schedules and a simulated clock, not household data. They follow GitHub's light or dark theme.
+Animations and screenshots use the real card with synthetic schedules and a simulated clock; no thermostat writes. Static screenshots: [Compact](images/card-compact.png) · [Expanded](images/card-expanded.png).
 
 ## Supported devices
 
-- **SONOFF TRVZB**
-- **Lidl Silvercrest 368308_2010 (TS0601)**
+- **[SONOFF TRVZB](https://www.zigbee2mqtt.io/devices/TRVZB.html)**
+- **[Lidl Silvercrest 368308_2010 (TS0601)](https://www.zigbee2mqtt.io/devices/368308_2010.html)**
 
-Other thermostats are not supported yet. The thermostat continues running its own weekly schedule in native schedule/auto mode. Saving does not change its operating mode or current setpoint.
+Only these exact Zigbee2MQTT models are supported; a generic TS0601 model ID is not sufficient. Other thermostats (including SONOFF Gen2) and ZHA are not supported. The thermostat continues running its own weekly schedule in native schedule/auto mode. Saving sends schedule settings only; it does not send an operating-mode or current-setpoint command.
 
 ## Installation
 
 ### What you need
 
 - Home Assistant **2026.2.3 or newer**, with administrator access.
-- Zigbee2MQTT running with a supported thermostat already paired.
-- Home Assistant's MQTT integration connected to the same broker.
+- [Zigbee2MQTT](https://www.zigbee2mqtt.io/) running with a supported thermostat already paired.
+- Home Assistant's [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) connected to the same broker.
 
-The dashboard card is included with the integration. No separate card download is needed.
+The dashboard card is included with the integration. No separate card download, add-on or web server is needed.
 
 <!-- ha-marketplace:exclude-start -->
-### 1. Install the integration
+### Install the integration
 
 [![Open repository in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
 [![Open repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
 
 Use **Marketplace** on Home Assistant 2026.11+, or **HACS** on older supported versions. HACS must already be installed.
 
-1. Click the relevant button, confirm adding the repository and connect GitHub if prompted.
+1. Open the custom repository using the relevant button, confirm adding it and connect GitHub if prompted.
 2. Select **Install** (Marketplace) or **Download** (HACS) and confirm.
 3. Restart Home Assistant if requested; with HACS, restart after downloading.
 
-If the desired beta version is not shown, see [version selection](docs/technical-guide.md#choosing-a-version).
+For other installation options, see the [technical guide](docs/technical-guide.md#installation).
 <!-- ha-marketplace:exclude-end -->
 
-### 2. Connect your thermostat
+### Connect your thermostat
 
 [![Set up Native Heating Schedule in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=thermostat_schedule)
 
-1. After installation, click the button or search for **Native Heating Schedule** in **Settings > Devices & services > Add integration**.
+1. After installation, select the button or search for **Native Heating Schedule** in **Settings** > **Devices & services** > **Add integration**.
 2. Leave the base topic as `zigbee2mqtt` unless you use a custom value. Leave the device field empty to find your thermostats.
-3. On Home Assistant 2026.11+, the first setup offers **Load the dashboard card automatically** (off by default). Enable it only for a new installation with no existing resource for this card (including YAML or extra frontend modules). If unsure, leave it off and use step 3.
+3. On Home Assistant 2026.11+, the first setup offers **Load the dashboard card automatically** (off by default). Enable it only for a new installation with no existing resource for this card (including YAML or extra frontend modules). If unsure, leave it off and use the manual card resource instructions below.
 4. Select your thermostat and finish setup. Repeat for each thermostat. For automatic loading the choice is shared by all configured devices.
 
 Refresh Home Assistant in your browser or app.
 
-### 3. Manual card resource (only if automatic loading is off)
+### Manual card resource (only if automatic loading is off)
 
 Skip this step if you enabled automatic loading. Older Home Assistant versions and existing manual installations require this one-time step. If the resource already exists, do not add it again.
 
@@ -124,7 +124,9 @@ Skip this step if you enabled automatic loading. Older Home Assistant versions a
 
 Do not mix automatic and manual loading, even if the automatic card does not appear yet. See [card loading and troubleshooting](docs/technical-guide.md#choose-a-card-loading-method).
 
-### 4. Add the dashboard card
+<a id="4-add-the-dashboard-card"></a>
+
+### Add the dashboard card
 
 [![Open Home Assistant dashboards](https://my.home-assistant.io/badges/lovelace_dashboards.svg)](https://my.home-assistant.io/redirect/lovelace_dashboards/)
 
@@ -132,7 +134,7 @@ Do not mix automatic and manual loading, even if the automatic card does not app
 2. Select **Add card**, then **Native Heating Schedule**.
 3. Choose the schedule entity of your thermostat and save the card. Add a separate card for each thermostat.
 
-That's it! Home Assistant does not create dashboard cards automatically.
+Home Assistant does not create dashboard cards automatically.
 
 ## Using the card
 
@@ -143,10 +145,19 @@ That's it! Home Assistant does not create dashboard cards automatically.
 
 **Test carefully:** compare all seven days to your current thermostat schedules and keep a backup before editing. A confirmed save means a matching Zigbee2MQTT report, not independent proof of physical device storage. Both supported models have owner-reported successful saves; full independent device testing is still pending. If a day is unknown or saving is blocked, do not force a write.
 
+## Common questions
+
+- **No card or an old card?** Check the configured [loading method](docs/technical-guide.md#choose-a-card-loading-method), then reload the browser or Companion app. Do not register the same card twice.
+- **A day is unknown or editing is blocked?** Check the thermostat, bridge and MQTT connection; wait for a valid eligible schedule report. The integration does not invent a missing plan.
+- **Save timed out or the report differs?** Keep the draft and compare the latest native schedule before deciding whether to retry. See [save and recovery](docs/technical-guide.md#editing-save-and-recovery).
+
+The integration uses your existing Home Assistant MQTT connection and requires no new vendor credentials. Schedules and device details may appear in Home Assistant or broker data. See [data and privacy](docs/technical-guide.md#data-updates-and-privacy) before sharing diagnostics.
+
 ## Help and documentation
 
-- [Installation options, manual YAML and troubleshooting](docs/technical-guide.md#installation)
+- [Installation options and manual YAML](docs/technical-guide.md#installation)
 - [Card loading and browser refresh](docs/technical-guide.md#choose-a-card-loading-method)
-- [Save behavior, safety and physical-device checklist](docs/technical-guide.md#editing-save-and-recovery)
-- [Developer guide, adapter interface and tests](docs/technical-guide.md#extending-the-adapter-interface)
+- [Troubleshooting](docs/technical-guide.md#troubleshooting) · [Remove the integration](docs/technical-guide.md#remove-the-integration)
+- [Save behavior and recovery](docs/technical-guide.md#editing-save-and-recovery)
+- [Developer guide, adapter interface, tests and physical-device checklist](docs/development.md)
 - [Report an issue](https://github.com/DanLen97/ha-thermostat-schedule/issues) · [MIT license](LICENSE)
