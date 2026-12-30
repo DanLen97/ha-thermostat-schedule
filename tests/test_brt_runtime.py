@@ -186,7 +186,20 @@ async def test_explicit_scope_save_publishes_one_complete_program_and_confirmed_
     assert state["scope_program"] == request["desired"]
     assert state["scope_epoch"] != request["expected_scope_epoch"]
     assert state["save_operation"] == {"request_id": "scope-request", "scope_id": "program",
-                                       "status": "confirmed", "evidence": "mqtt_report"}
+                                       "status": "confirmed", "evidence": "mqtt_report",
+                                       "confirmed_scope_epoch": state["scope_epoch"]}
+    original_confirmation = dict(state["save_operation"])
+    expected_epoch = state["scope_epoch"]
+    await deliver(hass, NAME, {"programming_mode": TARGET})
+    assert attrs(hass, entity_id)["scope_epoch"] == expected_epoch
+    assert attrs(hass, entity_id)["save_operation"] == original_confirmation
+    # Same desired values after an intervening external change cannot make
+    # the old terminal confirmation evidence about this new scope epoch.
+    await deliver(hass, NAME, {"programming_mode": PROGRAM})
+    await deliver(hass, NAME, {"programming_mode": TARGET})
+    assert attrs(hass, entity_id)["scope_program"] == request["desired"]
+    assert attrs(hass, entity_id)["scope_epoch"] != expected_epoch
+    assert attrs(hass, entity_id)["save_operation"] == original_confirmation
     mqtt_mock.async_publish.assert_called_once()
 
 
@@ -310,11 +323,16 @@ async def test_early_matching_report_waits_for_transport_success(hass, mqtt_mock
         blocking=True, context=Context(user_id=hass_admin_user.id)))
     await entered.wait()
     await deliver(hass, NAME, {"programming_mode": TARGET})
-    assert attrs(hass, entity_id)["save_operation"]["status"] == "pending"
+    state = attrs(hass, entity_id)
+    assert state["save_operation"]["status"] == "pending"
+    assert "confirmed_scope_epoch" not in state["save_operation"]
+    expected_epoch = state["scope_epoch"]
     release.set()
     await task
     await hass.async_block_till_done()
-    assert attrs(hass, entity_id)["save_operation"]["status"] == "confirmed"
+    state = attrs(hass, entity_id)
+    assert state["save_operation"]["status"] == "confirmed"
+    assert state["save_operation"]["confirmed_scope_epoch"] == expected_epoch == state["scope_epoch"]
     mqtt_mock.async_publish.assert_called_once()
 
 

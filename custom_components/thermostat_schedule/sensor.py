@@ -184,6 +184,16 @@ class ThermostatScheduleSensor(SensorEntity):
         """End the current operation without inventing state."""
         if not self._pending_plan:
             return
+        confirmed_scope_epoch = None
+        if status == "confirmed" and self._scope is not None:
+            if (not self._publish_succeeded or not self._matching_report
+                    or not self._effective_scope_eligible() or self._scope.token != self._pending_plan
+                    or self._scope.epoch is None):
+                status, error, evidence = "error", "Program confirmation lost its current scope", None
+            else:
+                # This is historical confirmation evidence, not a pointer to
+                # future program state. An intervening change rotates the epoch.
+                confirmed_scope_epoch = self._scope.epoch
         if status == "error" and self._report_policy is not None:
             # Guarded profiles depend on the complete native write scope.
             # An uncertain save or gate loss requires new evidence for every
@@ -207,6 +217,8 @@ class ThermostatScheduleSensor(SensorEntity):
             self._save_operation["error"] = error
         if evidence:
             self._save_operation["evidence"] = evidence
+        if confirmed_scope_epoch is not None:
+            self._save_operation["confirmed_scope_epoch"] = confirmed_scope_epoch
         self.async_write_ha_state()
 
     @callback
