@@ -156,6 +156,26 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="provenance",
             data_schema=vol.Schema({vol.Optional(CONF_STATIC_REPORT_POLICY, default=False): bool}))
 
+    async def async_step_readonly(self, user_input=None):
+        """Explicit acknowledgement; this never opts in to writes."""
+        if user_input is not None:
+            if user_input.get("confirm_readonly") is not True:
+                return self.async_abort(reason="readonly_declined")
+            original = self._readonly_record
+            if not await mqtt.async_wait_for_mqtt_client(self.hass):
+                return self.async_abort(reason="device_not_found")
+            directory = await self._discover(original.identity.base_topic)
+            record = directory.resolve_ieee(original.identity.ieee_address)
+            if (record is None or record.model_id != original.model_id
+                    or record.profile_id != original.profile_id
+                    or record.contract_revision != original.contract_revision
+                    or record.profile_fingerprint != original.profile_fingerprint
+                    or not MODELS[record.model_id].readonly):
+                return self.async_abort(reason="device_not_found")
+            return await self._create_device(record, confirmed_readonly=True)
+        return self.async_show_form(step_id="readonly",
+            data_schema=vol.Schema({vol.Required("confirm_readonly", default=False): bool}))
+
     async def async_step_reconfigure(self, user_input=None):
         entry = self._get_reconfigure_entry()
         definition = MODELS.get(entry.data.get(CONF_MODEL))
@@ -169,12 +189,15 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Optional(CONF_STATIC_REPORT_POLICY,
                 default=entry.data.get(CONF_STATIC_REPORT_POLICY) is True): bool}))
 
-    async def _create_device(self, record: DeviceRecord, *, confirmed_policy=None):
+    async def _create_device(self, record: DeviceRecord, *, confirmed_policy=None, confirmed_readonly=False):
         identity = record.identity
         if self._duplicate_identity(identity):
             return self.async_abort(reason="already_configured")
         if self._overlapping_base(identity.base_topic):
             return self.async_abort(reason="overlapping_base")
+        if MODELS[record.model_id].readonly and not confirmed_readonly:
+            self._readonly_record = record
+            return await self.async_step_readonly()
         if MODELS[record.model_id].direct_report_keys and confirmed_policy is None:
             self._provenance_record = record
             return await self.async_step_provenance()
@@ -204,6 +227,7 @@ class ThermostatScheduleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                      if record.profile_id else {}),
                   **({"profile_fingerprint": record.profile_fingerprint}
                      if record.profile_fingerprint is not None else {}),
+                  **({"confirm_readonly": True} if MODELS[record.model_id].readonly else {}),
                   **({CONF_STATIC_REPORT_POLICY: confirmed_policy is True}
                      if MODELS[record.model_id].direct_report_keys else {})},
         )

@@ -131,7 +131,9 @@ class DeviceDirectory:
                     supported = profile.matches_metadata(item)
                     if supported:
                         profile_id, revision = profile.profile_id, profile.contract_revision
-                        if profile.scope_codec is not None:
+                        if profile.readonly:
+                            fingerprint = profile.observation_fingerprint(item)
+                        elif profile.scope_codec is not None:
                             fingerprint = item["manufacturer"]
                 rows.append(_Row(ieee, name, model, profile_id, revision, supported, fingerprint))
 

@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up Native Heating Schedule",
+        "title": "Connect a thermostat schedule",
         "description": "Choose the Zigbee2MQTT base topic. Leave the optional device field empty to discover supported thermostats, or enter an exact friendly name or IEEE address.",
         "data": {
           "base_topic": "Zigbee2MQTT base topic",
@@ -10,7 +10,7 @@
           "auto_load_card": "Load the dashboard card automatically"
         },
         "data_description": {
-          "auto_load_card": "Only enable this if the Native Heating Schedule card is not already registered as a dashboard resource or in frontend extra_module_url (including versioned URLs and YAML). Automatic loading applies to all configured thermostats; it will not create or edit a dashboard."
+          "auto_load_card": "Only enable this if the Thermostat Schedule card is not already registered as a dashboard resource or in frontend extra_module_url (including versioned URLs and YAML). Automatic loading applies to all configured thermostats; it will not create or edit a dashboard."
         }
       },
       "select_device": {
@@ -40,6 +40,13 @@
         "data": {
           "confirm_static_report_policy": "I confirm the static configuration and Zigbee2MQTT restart."
         }
+      },
+      "readonly": {
+        "title": "Experimental view-only schedule",
+        "description": "This preview shows only observed, possibly cached schedule data. It cannot change the native schedule and sends no MQTT commands. Only reviewed Zigbee2MQTT versions are displayed.",
+        "data": {
+          "confirm_readonly": "I understand this is a view-only preview."
+        }
       }
     },
     "error": {
@@ -54,7 +61,8 @@
       "card_loading_policy_changed": "Automatic dashboard card loading was configured differently in another setup. Restart this setup to use the now-established shared loading policy.",
       "device_not_found": "No uniquely matching supported thermostat was reported by Zigbee2MQTT.",
       "reconfigure_not_supported": "This thermostat does not use a separate write confirmation.",
-      "reconfigure_successful": "The settings were updated."
+      "reconfigure_successful": "The settings were updated.",
+      "readonly_declined": "The view-only preview was not accepted."
     }
   }
 }

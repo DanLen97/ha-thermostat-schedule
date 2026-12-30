@@ -19,6 +19,7 @@ from .const import DOMAIN, DEFAULT_MODEL, CONF_MODEL, CONF_BASE_TOPIC, CONF_FRIE
 from .schedule import DAYS, ScheduleState
 from .provenance import DirectReportPolicy, strict_json_loads
 from .scope import ProgramScope, SCOPE_ID, SCOPE_GROUPS
+from .observation import ObservationSnapshot, matches_observation_version
 
 SAVE_TIMEOUT = 30
 # HA-lifetime ownership survives replacing a config-entry sensor during reload.
@@ -42,6 +43,10 @@ class ThermostatScheduleSensor(SensorEntity):
         self._model_id = data.get(CONF_MODEL, DEFAULT_MODEL)
         definition = MODELS[self._model_id]
         self._profile = definition
+        self._observation_codec = definition.observation_codec() if definition.readonly else None
+        self._observation = ObservationSnapshot.empty()
+        self._observation_version_verified = False
+        self._observation_allow_retained = True
         self._report_policy = (DirectReportPolicy(definition.direct_report_keys)
                                if definition.direct_report_keys else None)
         # Bind every draft to its actual configuration, not its reusable HA name.
@@ -49,7 +54,7 @@ class ThermostatScheduleSensor(SensorEntity):
         if definition.profile_id is not None:
             identity_tuple = ("v2", entry.entry_id, self._identity.key, self._model_id,
                               definition.profile_id, definition.contract_revision)
-        if definition.scope_codec is not None:
+        if definition.scope_codec is not None or definition.readonly:
             identity_tuple = (*identity_tuple, data["profile_fingerprint"])
         self._device_identity = hashlib.sha256(json.dumps(identity_tuple).encode()).hexdigest()
         name = data[CONF_FRIENDLY_NAME]
@@ -86,6 +91,9 @@ class ThermostatScheduleSensor(SensorEntity):
 
     @property
     def native_value(self):
+        if self._observation_codec is not None:
+            detail = self._observation.observation
+            return "ready" if detail is not None and detail.get("status") in ("cached", "unverified", "empty") else None
         week = self._scope.week if self._scope is not None else self._schedule.week
         return "ready" if any(plan is not None for plan in week.values()) else None
 
@@ -96,6 +104,15 @@ class ThermostatScheduleSensor(SensorEntity):
     @property
     def capability_attributes(self):
         """Keep invariant card identification available when this sensor is offline."""
+        if self._observation_codec is not None:
+            return {
+                **(super().capability_attributes or {}),
+                "thermostat_schedule": True,
+                "device_identity": self._device_identity,
+                "model": self._observation_codec.model,
+                "capabilities": self._observation_codec.capabilities,
+                "write_mode": "readonly",
+            }
         return {
             **(super().capability_attributes or {}),
             "thermostat_schedule": True,
@@ -109,6 +126,17 @@ class ThermostatScheduleSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self):
+        if self._observation_codec is not None:
+            return {
+                "week_schedule": self._observation.week_schedule,
+                "schedule_freshness": {day: "cached" if self._observation.week_schedule[day] is not None else "unknown"
+                                       for day in DAYS},
+                "observation": self._observation.observation,
+                "observation_version_status": "ready" if self._observation_version_verified else "waiting_for_pinned_bridge",
+                "write_eligible_days": [],
+                "save_operation": None,
+                "identity_status": self._identity_status,
+            }
         if self._scope is not None:
             return {
                 "week_schedule": self._scope.week,
@@ -151,7 +179,7 @@ class ThermostatScheduleSensor(SensorEntity):
         return attempt is not None and attempt is not self._save_attempt
 
     def _write_binding_ready(self):
-        return (self.available and self._identity_verified and self._binding_complete
+        return (not self._profile.readonly and self.available and self._identity_verified and self._binding_complete
                 and self._desired_record is not None and self._matches_profile(self._desired_record)
                 and (self._report_policy is None or (
                     self._entry.data.get(CONF_STATIC_REPORT_POLICY) is True and self._report_policy.ready
@@ -176,7 +204,7 @@ class ThermostatScheduleSensor(SensorEntity):
         return (record.model_id == self._model_id
                 and record.profile_id == self._profile.profile_id
                 and record.contract_revision == self._profile.contract_revision
-                and (self._scope is None or record.profile_fingerprint == self._entry.data.get("profile_fingerprint"))
+                and (self._scope is None and not self._profile.readonly or record.profile_fingerprint == self._entry.data.get("profile_fingerprint"))
                 and self._profile.matches_config(self._entry.data))
 
     @callback
@@ -225,6 +253,10 @@ class ThermostatScheduleSensor(SensorEntity):
     def _invalidate_write_baselines(self):
         """Keep last-known display values, but require new non-retained day evidence."""
         self._write_eligible_days.clear()
+        if self._observation_codec is not None:
+            self._observation = ObservationSnapshot.empty()
+            self._observation_allow_retained = False
+            return
         if self._scope is not None:
             self._scope.invalidate()
             return
@@ -234,6 +266,8 @@ class ThermostatScheduleSensor(SensorEntity):
 
     async def async_save_day(self, day, segments, expected, request_id, expected_device_identity, expected_copy_sources):
         """Validate known baseline and identity; send exactly one changed day."""
+        if self._profile.readonly:
+            raise ServiceValidationError("This thermostat has a read-only observation profile")
         if self._scope is not None:
             raise ServiceValidationError("This device requires an explicit complete program save")
         if expected_device_identity != self._device_identity:
@@ -284,6 +318,8 @@ class ThermostatScheduleSensor(SensorEntity):
 
     async def async_save_scope(self, scope_id, epoch, expected, desired, request_id, expected_device_identity):
         """Validate explicit full-scope review, then publish exactly one atomic program."""
+        if self._profile.readonly:
+            raise ServiceValidationError("This thermostat has a read-only observation profile")
         if self._scope is None or scope_id != SCOPE_ID:
             raise ServiceValidationError("This device does not support the requested program scope")
         if expected_device_identity != self._device_identity:
@@ -360,8 +396,11 @@ class ThermostatScheduleSensor(SensorEntity):
 
     @callback
     def _on_state(self, message):
+        if self._observation_codec is not None:
+            self._on_observation(message)
+            return
         try:
-            payload = (strict_json_loads(message.payload) if self._report_policy is not None
+            payload = (strict_json_loads(message.payload) if self._report_policy is not None or self._profile.readonly
                        else json.loads(message.payload))
         except (ValueError, TypeError, RecursionError):
             payload = None
@@ -430,12 +469,33 @@ class ThermostatScheduleSensor(SensorEntity):
                     self._finish_save("confirmed", evidence="mqtt_report")
         self.async_write_ha_state()
 
+    @callback
+    def _on_observation(self, message):
+        """Parse only passive observed state; never publish or promote evidence."""
+        if not (self.available and self._identity_verified and self._observation_version_verified):
+            return
+        if message.retain and not self._observation_allow_retained:
+            return
+        try:
+            payload = strict_json_loads(message.payload)
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid observation")
+            update = self._observation_codec.observe(payload, self._observation, retained=message.retain)
+        except (TypeError, ValueError, RecursionError):
+            self._observation = ObservationSnapshot.empty()
+            self._observation_allow_retained = False
+            self.async_write_ha_state()
+            return
+        if update is not None:
+            self._observation = update
+            self.async_write_ha_state()
+
     def _parse_availability(self, message):
         payload = message.payload
         if payload in ("online", "offline"):
             return payload
         try:
-            decoded = (strict_json_loads(payload) if self._report_policy is not None
+            decoded = (strict_json_loads(payload) if self._report_policy is not None or self._profile.readonly
                        else json.loads(payload))
             if isinstance(decoded, dict):
                 payload = decoded.get("state")
@@ -447,7 +507,7 @@ class ThermostatScheduleSensor(SensorEntity):
             return payload
         # A malformed guarded availability report cannot establish that the
         # device or bridge remains online. Fail closed; require new proof.
-        return "offline" if self._report_policy is not None else None
+        return "offline" if self._report_policy is not None or self._profile.readonly else None
 
     @callback
     def _on_availability(self, message):
@@ -473,7 +533,9 @@ class ThermostatScheduleSensor(SensorEntity):
                 self._report_policy.reset(forget_config=record is None)
             self._invalidate_write_baselines()
             if clear_schedule:
-                if self._scope is not None:
+                if self._observation_codec is not None:
+                    self._observation = ObservationSnapshot.empty()
+                elif self._scope is not None:
                     self._scope.invalidate(clear=True)
                 else:
                     self._schedule = ScheduleState(self._schedule.adapter)
@@ -579,7 +641,7 @@ class ThermostatScheduleSensor(SensorEntity):
         if self._removed:
             return
         try:
-            payload = (strict_json_loads(message.payload) if self._report_policy is not None
+            payload = (strict_json_loads(message.payload) if self._report_policy is not None or self._profile.readonly
                        else json.loads(message.payload))
         except (TypeError, ValueError, RecursionError):
             payload = None
@@ -596,6 +658,21 @@ class ThermostatScheduleSensor(SensorEntity):
 
     @callback
     def _on_bridge_info(self, message):
+        if self._profile.readonly:
+            if self._removed or not self._mqtt_connected:
+                return
+            try:
+                payload = strict_json_loads(message.payload)
+            except (TypeError, ValueError, RecursionError):
+                payload = None
+            verified = self._bridge_available and matches_observation_version(payload, self._identity.base_topic)
+            if not verified or verified != self._observation_version_verified:
+                if self._observation_version_verified or not verified:
+                    self._observation_allow_retained = False
+                self._observation = ObservationSnapshot.empty()
+            self._observation_version_verified = verified
+            self.async_write_ha_state()
+            return
         if self._removed or self._report_policy is None or not self._mqtt_connected:
             return
         try:
@@ -629,6 +706,9 @@ class ThermostatScheduleSensor(SensorEntity):
             return
         if (state := self._parse_availability(message)) is not None:
             self._bridge_available = state == "online"
+            if self._profile.readonly and not self._bridge_available:
+                self._observation_version_verified = False
+                self._invalidate_write_baselines()
             if self._report_policy is not None:
                 self._report_policy.reset(forget_config=not self._bridge_available)
                 self._invalidate_write_baselines()
@@ -646,6 +726,9 @@ class ThermostatScheduleSensor(SensorEntity):
             return
         self._mqtt_connected = connected
         if not connected:
+            if self._profile.readonly:
+                self._observation_version_verified = False
+                self._invalidate_write_baselines()
             self._latest_record = None
             self._request_binding(None, error="MQTT connection lost")
         elif self._bridge_available and self._latest_record is not None:
@@ -662,7 +745,7 @@ class ThermostatScheduleSensor(SensorEntity):
         self.async_on_remove(mqtt.async_subscribe_connection_status(self.hass, self._on_connection))
         self.async_on_remove(await mqtt.async_subscribe(
             self.hass, self._bridge_topic, self._on_bridge_availability, qos=0))
-        if self._report_policy is not None:
+        if self._report_policy is not None or self._profile.readonly:
             self.async_on_remove(await mqtt.async_subscribe(
                 self.hass, f"{self._identity.base_topic}/bridge/info", self._on_bridge_info, qos=0))
         self.async_on_remove(await mqtt.async_subscribe(

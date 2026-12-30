@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Native Heating Schedule einrichten",
+        "title": "Thermostat-Zeitplan verbinden",
         "description": "Wähle das Zigbee2MQTT-Basistopic. Lasse das optionale Gerätefeld leer, um unterstützte Thermostate zu finden, oder gib den exakten Gerätenamen bzw. die IEEE-Adresse ein.",
         "data": {
           "base_topic": "Zigbee2MQTT-Basistopic",
@@ -10,7 +10,7 @@
           "auto_load_card": "Dashboard-Karte automatisch laden"
         },
         "data_description": {
-          "auto_load_card": "Nur aktivieren, wenn die Karte Native Heating Schedule noch nicht als Dashboard-Ressource oder in frontend extra_module_url registriert ist (auch nicht mit Versionszusatz oder in YAML). Das automatische Laden gilt für alle konfigurierten Thermostate und erstellt oder ändert kein Dashboard."
+          "auto_load_card": "Nur aktivieren, wenn die Thermostat-Schedule-Karte noch nicht als Dashboard-Ressource oder in frontend extra_module_url registriert ist (auch nicht mit Versionszusatz oder in YAML). Das automatische Laden gilt für alle konfigurierten Thermostate und erstellt oder ändert kein Dashboard."
         }
       },
       "select_device": {
@@ -40,6 +40,13 @@
         "data": {
           "confirm_static_report_policy": "Ich bestätige die statische Konfiguration und den Neustart von Zigbee2MQTT."
         }
+      },
+      "readonly": {
+        "title": "Experimentelle Nur-Lese-Ansicht",
+        "description": "Diese Vorschau zeigt nur beobachtete, möglicherweise zwischengespeicherte Zeitplandaten. Sie kann den nativen Zeitplan nicht ändern und sendet keine MQTT-Befehle. Nur die geprüften Zigbee2MQTT-Versionen werden angezeigt.",
+        "data": {
+          "confirm_readonly": "Ich akzeptiere die experimentelle Nur-Lese-Ansicht."
+        }
       }
     },
     "error": {
@@ -54,7 +61,8 @@
       "card_loading_policy_changed": "Die Einstellung zum automatischen Laden der Dashboard-Karte wurde in einer anderen Einrichtung geändert. Starte diese Einrichtung erneut, um die nun geltende gemeinsame Einstellung zu verwenden.",
       "device_not_found": "Zigbee2MQTT hat kein eindeutig passendes unterstütztes Thermostat gemeldet.",
       "reconfigure_not_supported": "Für dieses Thermostat gibt es keine zusätzliche Schreibfreigabe.",
-      "reconfigure_successful": "Die Einstellungen wurden aktualisiert."
+      "reconfigure_successful": "Die Einstellungen wurden aktualisiert.",
+      "readonly_declined": "Nur-Lese-Ansicht wurde nicht bestätigt."
     }
   }
 }
