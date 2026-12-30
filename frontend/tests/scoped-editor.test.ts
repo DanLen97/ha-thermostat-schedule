@@ -188,4 +188,24 @@ describe("complete shared program",()=>{
     expect(c.root.querySelector<HTMLInputElement>("input[type=number]")?.value).toBe("17");
     expect(c.callService).not.toHaveBeenCalled();
   });
+  it("uses the BRT integer capability profile for exact slots and refuses fractional baselines or edits",async()=>{
+    const c=await mount();
+    const brtCaps={min_temperature:5,max_temperature:34,temperature_step:1,time_step:1,min_segments:4,max_segments:4};
+    const brtProgram={...program,sunday:saturday.map(s=>({...s,temperature:s.temperature-1}))};
+    await c.report({model:"BRT-100-TRV",capabilities:brtCaps,scope_program:brtProgram});
+    await c.click(".interval-edit:nth-child(2)");
+    const input=c.root.querySelector<HTMLInputElement>("input[type=number]")!;
+    expect(input.step).toBe("1");expect(input.min).toBe("5");expect(input.max).toBe("34");
+    await c.input("input[type=number]","16.5");
+    expect(c.root.querySelector<HTMLButtonElement>(".save")?.disabled).toBe(true);
+    await c.input("input[type=number]","17");
+    expect(c.root.querySelector<HTMLButtonElement>(".save")?.disabled).toBe(false);
+    await c.click(".discard");
+    await c.report({model:"BRT-100-TRV",capabilities:brtCaps,scope_program:{...brtProgram,sunday}});
+    expect(c.root.querySelector(".interval-edit")).toBeNull();
+    expect(c.callService).not.toHaveBeenCalled();
+    await c.report({model:"BRT-100-TRV",capabilities:brtCaps,scope_program:brtProgram});
+    await c.click(".interval-edit:nth-child(2)");await c.input("input[type=number]","17");await c.click(".save");
+    expect(c.callService.mock.calls[0][2]).toMatchObject({expected:brtProgram,desired:{...brtProgram,weekdays:weekdays.map((s,i)=>i===1?{...s,temperature:17}:s)}});
+  });
 });

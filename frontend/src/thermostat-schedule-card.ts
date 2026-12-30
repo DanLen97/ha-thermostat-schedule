@@ -47,15 +47,15 @@ function exactProgram(a?:ScopeProgram,b?:ScopeProgram):boolean {
 }
 function scopeProgram(attrs?:Attributes):ScopeProgram|undefined {
   const limits=capabilities(attrs?.capabilities), raw=attrs?.scope_program, groups=attrs?.scope_groups;
-  if (attrs?.write_mode!=="scope" || attrs.scope_id!=="program" || !limits || limits.min_temperature!==5 || limits.max_temperature!==35
-    || limits.time_step!==1 || limits.temperature_step!==.5 || limits.max_segments!==4 || !isRecord(attrs.capabilities) || attrs.capabilities.min_segments!==4
+  if (attrs?.write_mode!=="scope" || attrs.scope_id!=="program" || !limits || !limits.time_step || limits.time_step>=1440 || !limits.temperature_step
+    || limits.max_segments!==4 || !isRecord(attrs.capabilities) || attrs.capabilities.min_segments!==4
     || !isRecord(groups) || Object.keys(groups).length!==3 || !isRecord(raw) || Object.keys(raw).length!==3) return undefined;
   const output={} as ScopeProgram;
   for(const g of GROUP_IDS){
     const members=groups[g];
     if(!Array.isArray(members) || members.length!==SCOPE_GROUPS[g].length || !members.every((v,i)=>v===SCOPE_GROUPS[g][i])) return undefined;
     const plan=readPlan(raw[g],limits);
-    if(!plan || plan.length!==4 || plan.some(s=>s.temperature*2!==Math.round(s.temperature*2))) return undefined;
+    if(!plan || plan.length!==4 || plan.some(s=>s.start_minute % limits.time_step! !== 0 || Math.abs(s.temperature / limits.temperature_step! - Math.round(s.temperature / limits.temperature_step!)) >= 1e-8)) return undefined;
     output[g]=plan;
   }
   return output;
