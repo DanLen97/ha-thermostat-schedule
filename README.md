@@ -84,16 +84,17 @@ The dashboard card is included with the integration. No separate card download, 
 <!-- ha-marketplace:exclude-start -->
 ### Install the integration
 
+**Native Heating Schedule is available in the default Marketplace and HACS catalog.** You do not need to add a custom repository.
+
+1. On Home Assistant 2026.11+, open **Settings > Marketplace**. On older supported versions, open **HACS** (which must already be installed).
+2. Search for **Native Heating Schedule** and open the integration.
+3. Select **Install** (Marketplace) or **Download** (HACS) and confirm.
+4. Restart Home Assistant if requested by Marketplace; with HACS, restart after downloading. If Marketplace opens setup automatically, continue there. Otherwise, follow [Connect your thermostat](#connect-your-thermostat).
+
+Can't find it yet? Use the direct repository links below, or see the [technical guide](docs/technical-guide.md#installation) for the optional custom-repository and manual installation routes.
+
 [![Open repository in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
 [![Open repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
-
-Use **Marketplace** on Home Assistant 2026.11+, or **HACS** on older supported versions. HACS must already be installed.
-
-1. Open the custom repository using the relevant button, confirm adding it and connect GitHub if prompted.
-2. Select **Install** (Marketplace) or **Download** (HACS) and confirm.
-3. Restart Home Assistant if requested; with HACS, restart after downloading.
-
-For other installation options, see the [technical guide](docs/technical-guide.md#installation).
 <!-- ha-marketplace:exclude-end -->
 
 ### Connect your thermostat
