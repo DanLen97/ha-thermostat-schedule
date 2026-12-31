@@ -27,21 +27,23 @@ If no release is available, install the published default branch (no release is 
 
 ### Option A — Marketplace (Home Assistant 2026.11 and newer)
 
+1. Open **Settings > Marketplace**, review the community integration warning, and search for **Native Heating Schedule** in the default catalog. No custom repository is needed.
+2. Open the integration, select **Install**, check the version in the dialog, then confirm. The integration setup may open automatically; if Home Assistant requests a restart, follow the repair notification.
+3. Proceed to [Configure thermostats](#configure-thermostats).
+
 [![Open repository in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
 
-1. Open the custom repository using the button above, or open **Settings > Marketplace** and review the community integration warning.
-2. If using the manual route, select **Add from link**, enter `https://github.com/DanLen97/ha-thermostat-schedule`, and select **Add**. With either route, connect GitHub if prompted and confirm adding the repository. If the content type is not detected, select **Integration**.
-3. Open **Native Heating Schedule**, select **Install**, check the version in the dialog, then confirm. The integration setup may open automatically; if Home Assistant requests a restart, follow the repair notification.
-4. Proceed to [Configure thermostats](#configure-thermostats).
+If the catalog entry is not yet visible, the button above opens the repository directly. Alternatively, select **Add from link**, enter `https://github.com/DanLen97/ha-thermostat-schedule`, and select **Add**. Connect GitHub if prompted and confirm adding the repository. If the content type is not detected, select **Integration**.
 
 ### Option B — HACS (older supported Home Assistant versions)
 
+1. Open HACS and search for **Native Heating Schedule** in the default catalog. No custom repository is needed.
+2. Open the integration and select **Download**. Choose the desired version, then restart Home Assistant.
+3. Proceed to [Configure thermostats](#configure-thermostats).
+
 [![Open repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=DanLen97&repository=ha-thermostat-schedule&category=integration)
 
-1. Open the custom repository using the button above and confirm adding it, or open HACS, then its three-dot menu in the upper-right, and choose **Custom repositories**.
-2. For the manual route, paste `https://github.com/DanLen97/ha-thermostat-schedule`, select **Integration**, and add it.
-3. Find **Native Heating Schedule** in HACS, open its page and select **Download**. Choose the desired version, then restart Home Assistant.
-4. Proceed to [Configure thermostats](#configure-thermostats).
+If the catalog entry is not yet visible, open the repository using the button above, or choose **Custom repositories** from the HACS three-dot menu. Paste `https://github.com/DanLen97/ha-thermostat-schedule`, select **Integration**, and add it before downloading.
 
 ### Choosing a version
 
