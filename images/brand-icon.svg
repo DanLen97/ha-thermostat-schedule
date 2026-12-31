@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <title>Thermostat clock - Gedämpftes Offwhite</title>
-  <rect width="256" height="256" fill="#014258"/>
+  <rect width="256" height="256" rx="24" fill="#014258"/>
   <path d="M151 206 A84 84 0 1 1 207 119" fill="none" stroke="#DBDDD8" stroke-width="15" stroke-linecap="round"/>
   <path d="M126 72V127L173 103" fill="none" stroke="#DBDDD8" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
   <circle cx="126" cy="128" r="15" fill="#DBDDD8"/>
